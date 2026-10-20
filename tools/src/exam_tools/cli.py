@@ -105,7 +105,14 @@ def _cmd_enroll_list(args: argparse.Namespace) -> None:
 
 
 def _cmd_sample_bank(args: argparse.Namespace) -> None:
-    count = sample_bank.write_sample_bank(args.out, seed=args.seed, per_chapter=args.per_chapter)
+    if args.xlsx_subject:
+        count = sample_bank.write_sample_template(
+            args.out, args.xlsx_subject, seed=args.seed, per_chapter=args.per_chapter
+        )
+    else:
+        count = sample_bank.write_sample_bank(
+            args.out, seed=args.seed, per_chapter=args.per_chapter
+        )
     print(f"{count} synthetic questions (with answer keys) written to {args.out}; do not commit it")
 
 
@@ -189,6 +196,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--seed", type=int, default=2026)
     p.add_argument("--per-chapter", type=int, default=12)
+    p.add_argument(
+        "--xlsx-subject",
+        choices=sorted(sample_bank.SUBJECTS),
+        help="write a filled .xlsx upload for this subject instead of JSON",
+    )
     p.set_defaults(func=_cmd_sample_bank)
 
     return parser

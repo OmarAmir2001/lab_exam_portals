@@ -1,15 +1,29 @@
 """Generate a synthetic question bank (with answer keys) for development and tests.
 
 The output is generated on demand and never committed (answer keys must not live in the
-repo). It follows the brief's question fields (§5) and mixes Arabic and English text so
-direction handling is exercised from the start. Phase 1 validates it against the
-`exam_core` question models and converts it to the Excel template.
+repo). Questions are built from `exam_core` drafts, so they pass the same validation as a
+doctor's upload, and about 40% are Arabic so text direction is exercised from the start.
 """
 
 import json
 import random
 from pathlib import Path
 from typing import Any
+
+from exam_core.enums import (
+    Difficulty,
+    McqScoring,
+    McqSelection,
+    QuestionType,
+    TextDirection,
+    WordBankScoring,
+)
+from exam_core.questions import AuthoredQuestion, materialize
+from exam_core.questions.base import DraftBase
+from exam_core.questions.mcq import McqDraft
+from exam_core.questions.true_false import TrueFalseDraft
+from exam_core.questions.word_bank import WordBankDraft
+from exam_core.spreadsheet.template import build_template
 
 from exam_tools.fsutil import write_atomic
 
@@ -20,7 +34,6 @@ SUBJECTS = {
     "IS201": "Database Systems",
 }
 CHAPTERS = (1, 2, 3, 4)
-DIFFICULTIES = ("easy", "medium", "hard")
 
 _TERMS_EN = [
     ("variable", "a named storage location"),
@@ -42,14 +55,15 @@ _TERMS_AR = [
 ]
 
 
-def _mcq(rng: random.Random, qid: str, *, arabic: bool, multiple: bool) -> dict[str, Any]:
+def _mcq(rng: random.Random, common: dict[str, Any], arabic: bool, multiple: bool) -> McqDraft:
     terms = _TERMS_AR if arabic else _TERMS_EN
     term, meaning = rng.choice(terms)
     distractors = rng.sample([t for t, _ in terms if t != term], 3)
-    options = [{"id": f"{qid}-o{i}", "text": t} for i, t in enumerate([term, *distractors])]
-    correct = [options[0]["id"]]
+    options = [term, *distractors]
+    rng.shuffle(options)
+    correct = [options.index(term)]
     if multiple:
-        correct.append(options[1]["id"])
+        correct = sorted({correct[0], (correct[0] + 1) % len(options)})
         text = (
             f'اختر كل ما ينطبق: أيها يرتبط بـ "{meaning}"؟ (SQL / Python)'
             if arabic
@@ -57,89 +71,101 @@ def _mcq(rng: random.Random, qid: str, *, arabic: bool, multiple: bool) -> dict[
         )
     else:
         text = f'ما المصطلح الذي يعني "{meaning}"؟' if arabic else f"Which term means '{meaning}'?"
-    return {
-        "type": "mcq",
-        "text": text,
-        "dir": "rtl" if arabic else "ltr",
-        "options": options,
-        "selection": "multiple" if multiple else "single",
-        "scoring": "per_item" if multiple else "all_or_nothing",
-        "key": {"correct_option_ids": correct},
-    }
+    return McqDraft(
+        **common,
+        text=text,
+        options=tuple(options),
+        correct=tuple(correct),
+        selection=McqSelection.MULTIPLE if multiple else McqSelection.SINGLE,
+        scoring=McqScoring.PER_ITEM if multiple else McqScoring.ALL_OR_NOTHING,
+    )
 
 
-def _true_false(rng: random.Random, *, arabic: bool) -> dict[str, Any]:
+def _true_false(rng: random.Random, common: dict[str, Any], arabic: bool) -> TrueFalseDraft:
     terms = _TERMS_AR if arabic else _TERMS_EN
     (term, meaning), (_, other_meaning) = rng.sample(terms, 2)
     correct = rng.random() < 0.5
     shown = meaning if correct else other_meaning
     text = f"{term}: {shown}" if arabic else f"A {term} is {shown}."
-    return {
-        "type": "true_false",
-        "text": text,
-        "dir": "rtl" if arabic else "ltr",
-        "key": {"correct": correct},
-    }
+    return TrueFalseDraft(**common, text=text, correct=correct)
 
 
-def _word_bank(rng: random.Random, qid: str, *, arabic: bool) -> dict[str, Any]:
+def _word_bank(rng: random.Random, common: dict[str, Any], arabic: bool) -> WordBankDraft:
     terms = _TERMS_AR if arabic else _TERMS_EN
-    picked = rng.sample(terms, 4)
-    first, second = picked[0], picked[1]
+    first, second, *extra = rng.sample(terms, 4)
     if arabic:
         text = f"[1] هو {first[1]}، و [2] {second[1]}."
     else:
         text = f"A [1] is {first[1]}, and a [2] {second[1]}."
-    bank = [{"id": f"{qid}-w{i}", "text": t} for i, (t, _) in enumerate(picked)]
-    return {
-        "type": "word_bank",
-        "text": text,
-        "dir": "rtl" if arabic else "ltr",
-        "bank": bank,
-        "allow_reuse": False,
-        "scoring": "per_blank",
-        "key": {"blanks": {"1": bank[0]["id"], "2": bank[1]["id"]}},
-    }
+    return WordBankDraft(
+        **common,
+        text=text,
+        blank_words=(first[0], second[0]),
+        extra_words=tuple(t for t, _ in extra),
+        scoring=WordBankScoring.PER_BLANK,
+    )
 
 
-def generate_sample_bank(seed: int = 2026, per_chapter: int = 12) -> dict[str, Any]:
-    """Deterministic for a given seed. Roughly half MCQ, a third true/false, the rest word bank."""
+def generate_sample_bank(seed: int = 2026, per_chapter: int = 12) -> list[AuthoredQuestion]:
+    """Deterministic for a given seed: half MCQ, a third true/false, the rest word bank."""
     rng = random.Random(seed)  # noqa: S311 - synthetic test data, not security-relevant
-    questions: list[dict[str, Any]] = []
+
+    def new_id() -> str:
+        return f"{rng.getrandbits(48):012x}"
+
+    bank: list[AuthoredQuestion] = []
     for subject in SUBJECTS:
         for chapter in CHAPTERS:
             for n in range(per_chapter):
-                qid = f"{subject}-c{chapter}-q{n:02d}"
                 arabic = rng.random() < 0.4
+                common = {
+                    "chapter": chapter,
+                    "difficulty": rng.choice(list(Difficulty)),
+                    "dir": TextDirection.RTL if arabic else TextDirection.LTR,
+                }
                 roll = n % 6
+                draft: DraftBase
                 if roll < 3:
-                    body = _mcq(rng, qid, arabic=arabic, multiple=roll == 2)
+                    draft = _mcq(rng, common, arabic, multiple=roll == 2)
                 elif roll < 5:
-                    body = _true_false(rng, arabic=arabic)
+                    draft = _true_false(rng, common, arabic)
                 else:
-                    body = _word_bank(rng, qid, arabic=arabic)
-                questions.append(
-                    {
-                        "id": qid,
-                        "version": 1,
-                        "subject": subject,
-                        "chapter": chapter,
-                        "difficulty": rng.choice(DIFFICULTIES),
-                        "image": None,
-                        "points": 1,
-                        **body,
-                    }
+                    draft = _word_bank(rng, common, arabic)
+                bank.append(
+                    materialize(
+                        draft,
+                        question_id=f"{subject}-c{chapter}-q{n:02d}",
+                        version=1,
+                        subject=subject,
+                        new_id=new_id,
+                    )
                 )
-    return {
+    return bank
+
+
+def write_sample_bank(path: Path, seed: int = 2026, per_chapter: int = 12) -> int:
+    """JSON: the authored questions (with keys). For development only."""
+    bank = generate_sample_bank(seed=seed, per_chapter=per_chapter)
+    payload = {
         "format_version": SAMPLE_BANK_FORMAT_VERSION,
         "sample": True,
         "seed": seed,
         "subjects": SUBJECTS,
-        "questions": questions,
+        "questions": [q.model_dump(mode="json") for q in bank],
     }
+    write_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"))
+    return len(bank)
 
 
-def write_sample_bank(path: Path, seed: int = 2026, per_chapter: int = 12) -> int:
-    bank = generate_sample_bank(seed=seed, per_chapter=per_chapter)
-    write_atomic(path, json.dumps(bank, ensure_ascii=False, indent=2).encode("utf-8"))
-    return len(bank["questions"])
+def write_sample_template(path: Path, subject: str, seed: int = 2026, per_chapter: int = 12) -> int:
+    """A filled .xlsx upload for one subject, as a doctor would send it (no IDs: new questions)."""
+    bank = [
+        q
+        for q in generate_sample_bank(seed=seed, per_chapter=per_chapter)
+        if q.question.subject == subject
+    ]
+    data = build_template(
+        subject, list(QuestionType), CHAPTERS, existing=[(q, None) for q in bank], include_ids=False
+    )
+    write_atomic(path, data)
+    return len(bank)

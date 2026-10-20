@@ -72,5 +72,22 @@ exam-tools enroll revoke --registry var/distributor/registry.json --lab-id lab-2
 The CRL expires after 30 days (`EXAM_TOOLS_CRL_VALIDITY_DAYS`). An expired CRL makes the
 distributor refuse **every** lab, so refresh it regularly with `exam-tools ca crl --dir var/ca`.
 
-**Sample data:** `exam-tools sample-bank --out var/sample_bank.json` writes a synthetic bank,
-answer keys included. Never commit it.
+**Sample data:** `exam-tools sample-bank --out var/sample_bank.json` writes a synthetic bank
+(JSON, answer keys included). `--xlsx-subject CS101 --out var/cs101.xlsx` writes the same
+questions as a filled upload template. Never commit either.
+
+## Question bank (`exam_core`)
+
+- `exam_core.questions`: the question-type registry (`mcq`, `true_false`, `word_bank`). Each
+  type module holds its student-facing model, answer-key model, answer model, grader,
+  template sheet and row parser. Student-facing models never hold a correct answer.
+- `exam_core.spreadsheet`: `build_template(...)` makes the Excel template for chosen types (or
+  exports an existing bank to edit). `parse_question_file(...)` returns the accepted drafts,
+  one report of every problem (sheet / row / column / message, with stable codes) and a
+  workbook of rejected rows to fix.
+- `exam_core.images`: validates the images zip (PNG/JPEG/WebP only, no SVG; safe entry
+  names; size, count and pixel limits).
+- `exam_core.questions.grade(question, key, answer)`: pure scoring; unanswered scores 0.
+
+To add a question type, write one module like `questions/true_false.py` and register it in
+`questions/registry.py`. Import-time checks fail if a step is missed.
