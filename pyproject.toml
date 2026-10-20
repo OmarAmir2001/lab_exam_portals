@@ -1,17 +1,43 @@
 [project]
 name = "lab-exam-portals"
 version = "0.1.0"
-description = "Add your description here"
+description = "Lab Exam System: offline lab exams with a central distributor, per-lab masters and a student portal"
 readme = "README.md"
 authors = [
     { name = "OmarAmir2001", email = "omaramir2001@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "exam-core",
+    "exam-tools",
+]
 
-[project.scripts]
-lab-exam-portals = "lab_exam_portals:main"
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
 
-[build-system]
-requires = ["uv_build>=0.12.5,<0.13.0"]
-build-backend = "uv_build"
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/exam_core", "tools"]
+
+[tool.uv.sources]
+exam-core = { workspace = true }
+exam-tools = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

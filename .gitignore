@@ -5,8 +5,26 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
+.ruff_cache/
 
 # Virtual environments
 .venv
 
-notes
+# Team notes, plans and the evolution log (kept locally, never committed)
+notes/
+
+# Secrets and config
+.env
+*.key
+private.json
+tls.csr
+
+# Local runtime data: CA directories, key folders, registries, generated sample banks
+var/
+
+# Databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
