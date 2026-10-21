@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Something went wrong{% endblock %}
+{% block content %}
+<h1>{% if signal %}{{ message(signal) or "That did not work." }}{% else %}Something went wrong on our side.{% endif %}</h1>
+{% if detail %}<p>{{ detail }}</p>{% endif %}
+{% if request_id %}<p class="muted">Reference for support: <code>{{ request_id }}</code></p>{% endif %}
+<p><a href="/subjects">Back to your subjects</a></p>
+{% endblock %}

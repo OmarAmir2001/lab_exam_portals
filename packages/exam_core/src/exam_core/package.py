@@ -245,6 +245,12 @@ def seal_package(
     return envelope.model_dump_json().encode()
 
 
+def peek_header(data: bytes) -> PackageHeader:
+    """Read the header of a package *we* just sealed, for bookkeeping. Verifies nothing:
+    a receiver must use `verify_package`."""
+    return PackageHeader.model_validate_json(_Envelope.model_validate_json(data).body)
+
+
 # ---- verifying and opening (master) ------------------------------------------------------
 
 
@@ -359,6 +365,7 @@ __all__ = [
     "WrongWaveCode",
     "open_meta",
     "open_pool",
+    "peek_header",
     "seal_package",
     "verify_package",
 ]

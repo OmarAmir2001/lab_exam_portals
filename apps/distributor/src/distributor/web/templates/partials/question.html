@@ -1,0 +1,23 @@
+<article class="question card" dir="{{ q.dir.value }}" lang="{% if q.dir.value == 'rtl' %}ar{% else %}en{% endif %}">
+  <header class="question-meta" dir="ltr">
+    <span>{{ type_label(q.type.value) }}</span> · <span>chapter {{ q.chapter }}</span> · <span>{{ q.difficulty.value }}</span> · <span>{{ q.points }} pt</span>
+    {% if source %}<span class="muted"> · {{ source }}{% if edits %} (edits {{ edits }}){% endif %}</span>{% endif %}
+  </header>
+  {% if q.type.value == "word_bank" %}
+    <p class="question-text">{% for kind, value in word_bank_segments(q.text) %}{% if kind == "blank" %}<span class="blank" aria-label="blank {{ value }}">[{{ value }}]</span>{% else %}{{ value }}{% endif %}{% endfor %}</p>
+  {% else %}
+    <p class="question-text">{{ q.text }}</p>
+  {% endif %}
+  {% if q.image %}<img class="question-image" src="/subjects/{{ q.subject }}/images/{{ q.image }}" alt="Picture for this question" loading="lazy">{% endif %}
+  {% if q.type.value == "mcq" %}
+    <ul class="options">
+      {% for o in q.options %}<li><span class="option-box" aria-hidden="true">{% if q.selection.value == "multiple" %}☐{% else %}○{% endif %}</span> {{ o.text }}</li>{% endfor %}
+    </ul>
+    {% if q.selection.value == "multiple" %}<p class="muted" dir="ltr">Students may tick several ({{ q.scoring.value }}).</p>{% endif %}
+  {% elif q.type.value == "true_false" %}
+    <ul class="options"><li><span class="option-box" aria-hidden="true">○</span> True</li><li><span class="option-box" aria-hidden="true">○</span> False</li></ul>
+  {% elif q.type.value == "word_bank" %}
+    <p class="muted" dir="ltr">Word bank{% if q.allow_reuse %} (words may be reused){% endif %}:</p>
+    <ul class="chips">{% for w in q.bank %}<li>{{ w.text }}</li>{% endfor %}</ul>
+  {% endif %}
+</article>

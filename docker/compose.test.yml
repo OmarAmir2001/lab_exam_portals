@@ -1,0 +1,18 @@
+# Throwaway PostgreSQL for tests and local development. Data lives in tmpfs: nothing persists.
+name: lab-exam-test
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: exam
+      POSTGRES_PASSWORD: exam-test-only
+      POSTGRES_DB: exam_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exam -d exam_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

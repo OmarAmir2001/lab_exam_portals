@@ -1,0 +1,25 @@
+{% if invalid %}
+<p class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span> Fix the rules first: each needs a type and a count.</p>
+{% elif check %}
+<div class="card">
+  <h2>Check against the current bank</h2>
+  <table>
+    <thead><tr><th scope="col">Rule</th><th scope="col" class="num">Matching questions</th><th scope="col" class="num">Pool size wanted</th></tr></thead>
+    <tbody>
+    {% for rule in recipe.rules %}
+      <tr><td>{{ rule.describe() }}</td><td class="num">{{ check.available[loop.index0] }}</td><td class="num">{{ check.targets[loop.index0] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p>One exam has <strong>{{ recipe.total_questions }}</strong> question(s).</p>
+  {% if check.errors %}
+    <p class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span> Not enough questions:</p>
+    <ul>{% for i in check.errors %}<li>{{ i.message }}</li>{% endfor %}</ul>
+  {% elif check.warnings %}
+    <p class="alert alert-warning"><span aria-hidden="true">!</span> It works, but the bank is thin:</p>
+    <ul>{% for i in check.warnings %}<li>{{ i.message }}</li>{% endfor %}</ul>
+  {% else %}
+    <p class="alert alert-ok"><span aria-hidden="true">✓</span> The bank can fill this recipe with a full pool for every lab.</p>
+  {% endif %}
+</div>
+{% endif %}

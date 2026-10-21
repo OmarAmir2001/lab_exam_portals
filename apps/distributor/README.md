@@ -1,0 +1,81 @@
+# Distributor
+
+The central server. Doctors manage question banks and recipes on its web pages. The exam
+coordinator uses the `distributor-admin` CLI to manage accounts, subjects, labs, exams, rosters,
+builds, publishing and wave codes. Lab masters pull sealed packages from its separate,
+mutual-TLS-only sync API.
+
+| Process | Listens on | Who reaches it |
+|---|---|---|
+| `distributor-web` | `DISTRIBUTOR_WEB_HOST:PORT` (default 127.0.0.1:8000) | Doctors, on the institute network only (`WEB_ALLOWED_NETWORKS`) |
+| `distributor-sync` | `DISTRIBUTOR_SYNC_HOST:PORT` (default 0.0.0.0:8443) | Lab masters only: TLS client certificate from our CA, plus a request signed with the lab's enrolled key |
+
+Both use the same PostgreSQL database. Run each as its own process.
+
+## Configure
+
+Copy `.env.example` to `.env` (never committed) and fill it in. Every setting is listed there,
+and a test checks that the list stays complete.
+
+## Run (development)
+
+```bash
+docker compose -f docker/compose.test.yml up -d --wait        # throwaway PostgreSQL on :55432
+export DISTRIBUTOR_DATABASE_URL=postgresql+asyncpg://exam:exam-test-only@127.0.0.1:55432/exam_test
+export DISTRIBUTOR_SESSION_COOKIE_SECURE=false                 # plain http on localhost only
+(cd apps/distributor && uv run alembic upgrade head)
+
+uv run distributor-admin create-user --username dr.amal --name "Dr Amal"   # prompts for a password
+uv run distributor-admin create-subject --code CS101 --title "Introduction to Programming" --chapters 1,2,3,4
+uv run distributor-admin assign-subject --code CS101 --username dr.amal
+uv run distributor-web                                         # http://127.0.0.1:8000
+```
+
+## The doctor's flow (web)
+
+1. Sign in, then open a subject.
+2. Tick the question types and download the template.
+3. Fill it in offline and upload it, with an optional zip of pictures.
+4. Read the report: every problem as sheet / row / column. Download the rows to fix, if any.
+5. Check the preview, which shows questions as students will see them (the answer key line is shown only to the doctor).
+6. Approve. The valid rows join the bank. An edited exported bank creates new versions only for rows that changed.
+7. Make a recipe, check it against the bank (thin-bank warnings), and approve it.
+
+## The coordinator's flow (CLI)
+
+```bash
+distributor-admin add-lab --id lab-2305 --name "Lab 2305" --seats 48
+distributor-admin enroll-lab --bundle public.json --signing-fingerprint ... --encryption-fingerprint ...
+distributor-admin create-exam --id cs101-mid --subject CS101 --recipe Midterm --title "CS101 Midterm" \
+    --minutes 15 --from 2026-11-01T08:00+02:00 --until 2026-11-01T16:00+02:00 --labs lab-2305,lab-2306
+distributor-admin import-roster --exam cs101-mid --lab lab-2305 --file roster.xlsx   # student_id, name, wave
+distributor-admin build-packages --exam cs101-mid     # one sealed package per lab, different pools
+distributor-admin publish --exam cs101-mid            # masters pick them up on their next sync
+distributor-admin wave-codes --exam cs101-mid         # logged; give each proctor only their code
+```
+
+If a roster has no `wave` column, students are put into waves by student ID, filling the lab's seats.
+Importing a roster again keeps the wave codes already handed out.
+
+## The sync API (for lab masters)
+
+- `GET /api/v1/sync/packages`: this lab's published, unexpired packages.
+- `GET /api/v1/sync/packages/{package_id}`: the sealed file. Another lab's package returns 404.
+
+Every request needs a valid client certificate and an `X-Lab-Signature` header. Nonces are
+single-use and requests are rate-limited per lab. **The CRL is read at startup:** after revoking
+a certificate, copy the new `crl.pem` and restart `distributor-sync`.
+
+## Test
+
+```bash
+scripts/check.sh        # starts the test PostgreSQL if Docker is available
+```
+
+Tests run against real PostgreSQL. Without it, the distributor tests are skipped, never hung.
+
+## Deploy offline
+
+- Build wheels on a machine with internet (`uv build`, or `uv export` plus `pip download`) and copy them over. Nothing is fetched at runtime: htmx is vendored (`web/static/vendor`, integrity-checked on download) and no page loads anything from a CDN.
+- Run `alembic upgrade head` once per release, before starting the processes.
+- Put `distributor-web` behind the institute network only. Expose only `distributor-sync`'s port.

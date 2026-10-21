@@ -82,3 +82,13 @@ def test_lab_id_accepts(good: str) -> None:
 def test_lab_id_rejects(bad: str) -> None:
     with pytest.raises(ValidationError):
         validate_lab_id(bad)
+
+
+def test_fingerprints_match_is_lenient_on_format_strict_on_content() -> None:
+    from exam_core.keys import fingerprints_match
+
+    public = generate_key_bundle(KeyRole.LAB_MASTER, "lab-1").public()
+    sign, enc = public.signing_fingerprint, public.encryption_fingerprint
+    assert fingerprints_match(public, sign.lower().replace("-", " "), enc)
+    assert not fingerprints_match(public, enc, sign)
+    assert not fingerprints_match(public, sign[:-1] + ("A" if sign[-1] != "A" else "B"), enc)

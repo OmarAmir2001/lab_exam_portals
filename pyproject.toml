@@ -10,23 +10,27 @@ requires-python = ">=3.13"
 dependencies = [
     "exam-core",
     "exam-tools",
+    "distributor",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
     "ruff>=0.17.1",
+    "httpx>=0.28.1",
+    "pytest-asyncio>=1.4.0",
 ]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/exam_core", "tools"]
+members = ["packages/exam_core", "tools", "apps/distributor"]
 
 [tool.uv.sources]
 exam-core = { workspace = true }
 exam-tools = { workspace = true }
+distributor = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -35,9 +39,15 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S311", "S603", "S607"]
+"tests/**" = ["S101", "S105", "S106", "S311", "S603", "S607"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::sqlalchemy.exc.SADeprecationWarning"]

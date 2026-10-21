@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if request.state.csrf_token is defined %}<meta name="csrf-token" content="{{ request.state.csrf_token }}">{% endif %}
+  <title>{% block title %}Question banks{% endblock %} · Lab Exam System</title>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="/subjects">Lab Exam System</a>
+    {% if user %}
+    <nav aria-label="Account" class="account">
+      <span>{{ user.display_name }}</span>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+        <button type="submit" class="button-link">Sign out</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+  <main id="main">
+    <p id="status" role="status" aria-live="polite" class="status">{% block status %}{% endblock %}</p>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

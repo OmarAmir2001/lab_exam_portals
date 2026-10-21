@@ -1,0 +1,319 @@
+"""Storage shape (ORM tables). Uniqueness rules live here as constraints, not only in code.
+
+API and page schemas are separate; repositories in this package map between them.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Any, ClassVar
+
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from distributor.enums import (
+    AuditAction,
+    ExamStatus,
+    PackageStatus,
+    RecipeStatus,
+    UploadStatus,
+    UserRole,
+)
+
+
+def _enum(cls: type, name: str) -> Enum:
+    return Enum(cls, name=name, values_callable=lambda e: [m.value for m in e])
+
+
+class Base(DeclarativeBase):
+    type_annotation_map: ClassVar[dict[Any, Any]] = {dict[str, Any]: JSONB, list[Any]: JSONB}
+
+
+def _uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+
+def _created() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---- people, sessions ----------------------------------------------------------------------
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    username: Mapped[str] = mapped_column(String(64), unique=True)  # stored lower-case
+    display_name: Mapped[str] = mapped_column(String(200))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[UserRole] = mapped_column(_enum(UserRole, "user_role"))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = _created()
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)  # sha256 of the cookie
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_sessions_user_id", "user_id"),)
+
+
+class LoginFailure(Base):
+    __tablename__ = "login_failures"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64))
+    ip: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = _created()
+    __table_args__ = (
+        Index("ix_login_failures_username_at", "username", "at"),
+        Index("ix_login_failures_ip_at", "ip", "at"),
+    )
+
+
+# ---- subjects and question banks ---------------------------------------------------------
+
+
+class Subject(Base):
+    __tablename__ = "subjects"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    title: Mapped[str] = mapped_column(String(200))
+    chapters: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+
+
+class SubjectOwner(Base):
+    __tablename__ = "subject_owners"
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("subjects.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class Image(Base):
+    __tablename__ = "images"
+    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)  # content-addressed
+    media_type: Mapped[str] = mapped_column(String(32))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = _created()
+
+
+class Upload(Base):
+    __tablename__ = "uploads"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"))
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    filename: Mapped[str] = mapped_column(String(255))
+    content_hash: Mapped[str] = mapped_column(String(64))  # sha256 of xlsx + zip
+    status: Mapped[UploadStatus] = mapped_column(_enum(UploadStatus, "upload_status"))
+    issues: Mapped[list[Any]] = mapped_column(JSONB)
+    drafts: Mapped[list[Any]] = mapped_column(JSONB)  # [{sheet, row, draft}]
+    image_names: Mapped[dict[str, Any]] = mapped_column(JSONB)  # casefolded name -> sha256
+    rejected_file: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    created_at: Mapped[datetime] = _created()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    __table_args__ = (
+        # Re-uploading the same files while one is pending returns the pending one.
+        Index(
+            "uq_uploads_pending_content",
+            "subject_id",
+            "content_hash",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+
+class Question(Base):
+    """One row per question *version*. Exactly one current version per question ID."""
+
+    __tablename__ = "questions"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"))
+    type: Mapped[str] = mapped_column(String(32))
+    chapter: Mapped[int] = mapped_column(Integer)
+    difficulty: Mapped[str] = mapped_column(String(16))
+    public: Mapped[dict[str, Any]] = mapped_column(JSONB)  # exam_core PublicQuestion
+    key: Mapped[dict[str, Any]] = mapped_column(JSONB)  # exam_core AnswerKey: never leaves here
+    image_sha256: Mapped[str | None] = mapped_column(ForeignKey("images.sha256"), nullable=True)
+    image_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64))  # unchanged re-import = no new version
+    is_current: Mapped[bool] = mapped_column(Boolean)
+    upload_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("uploads.id"), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        Index("uq_questions_current", "id", unique=True, postgresql_where=text("is_current")),
+        Index("ix_questions_bank", "subject_id", "type", "chapter", "difficulty"),
+    )
+
+
+class Recipe(Base):
+    __tablename__ = "recipes"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    rules: Mapped[dict[str, Any]] = mapped_column(JSONB)  # exam_core Recipe
+    status: Mapped[RecipeStatus] = mapped_column(_enum(RecipeStatus, "recipe_status"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (UniqueConstraint("subject_id", "name", name="uq_recipes_subject_name"),)
+
+
+# ---- labs, exams, packages ---------------------------------------------------------------
+
+
+class Lab(Base):
+    __tablename__ = "labs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    seat_count: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (CheckConstraint("seat_count > 0", name="ck_labs_seat_count"),)
+
+
+class LabEnrollment(Base):
+    __tablename__ = "lab_enrollments"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"))
+    signing_public: Mapped[bytes] = mapped_column(LargeBinary)
+    encryption_public: Mapped[bytes] = mapped_column(LargeBinary)
+    enrolled_at: Mapped[datetime] = _created()
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        Index(
+            "uq_lab_enrollments_active",
+            "lab_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+
+class Exam(Base):
+    __tablename__ = "exams"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subjects.id"))
+    recipe_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recipes.id"))
+    title: Mapped[str] = mapped_column(String(200))
+    duration_seconds: Mapped[int] = mapped_column(Integer)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[ExamStatus] = mapped_column(_enum(ExamStatus, "exam_status"))
+    created_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        CheckConstraint("duration_seconds > 0", name="ck_exams_duration"),
+        CheckConstraint("valid_until > valid_from", name="ck_exams_window"),
+    )
+
+
+class ExamLab(Base):
+    __tablename__ = "exam_labs"
+    exam_id: Mapped[str] = mapped_column(
+        ForeignKey("exams.id", ondelete="CASCADE"), primary_key=True
+    )
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id"), primary_key=True)
+
+
+class ExamWave(Base):
+    __tablename__ = "exam_waves"
+    exam_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    lab_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scheduled_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cutoff: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    wave_code: Mapped[str] = mapped_column(String(32))  # shown to the coordinator only
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["exam_id", "lab_id"], ["exam_labs.exam_id", "exam_labs.lab_id"], ondelete="CASCADE"
+        ),
+        CheckConstraint("number >= 1", name="ck_exam_waves_number"),
+    )
+
+
+class RosterEntry(Base):
+    __tablename__ = "roster_entries"
+    exam_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    student_id: Mapped[str] = mapped_column(String(32), primary_key=True)  # once per exam
+    lab_id: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(200))
+    wave: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["exam_id", "lab_id", "wave"],
+            ["exam_waves.exam_id", "exam_waves.lab_id", "exam_waves.number"],
+            ondelete="CASCADE",
+            name="fk_roster_entries_wave",
+        ),
+        Index("ix_roster_entries_lab", "exam_id", "lab_id"),
+    )
+
+
+class Package(Base):
+    __tablename__ = "packages"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the sealed package_id
+    exam_id: Mapped[str] = mapped_column(String(64))
+    lab_id: Mapped[str] = mapped_column(String(32))
+    status: Mapped[PackageStatus] = mapped_column(_enum(PackageStatus, "package_status"))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    sha256: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    question_refs: Mapped[list[Any]] = mapped_column(JSONB)  # [[id, version], ...] in the pool
+    issues: Mapped[list[Any]] = mapped_column(JSONB)  # pool warnings at build time
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    built_at: Mapped[datetime] = _created()
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["exam_id", "lab_id"], ["exam_labs.exam_id", "exam_labs.lab_id"], ondelete="CASCADE"
+        ),
+        Index(
+            "uq_packages_current",
+            "exam_id",
+            "lab_id",
+            unique=True,
+            postgresql_where=text("status <> 'superseded'"),
+        ),
+    )
+
+
+class SyncNonce(Base):
+    __tablename__ = "sync_nonces"
+    lab_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(32), primary_key=True)  # PK = replay protection
+    seen_at: Mapped[datetime] = _created()
+    __table_args__ = (Index("ix_sync_nonces_seen_at", "seen_at"),)
+
+
+class AuditEntry(Base):
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = _created()
+    actor: Mapped[str] = mapped_column(String(64))  # username, "lab:<id>" or "cli"
+    action: Mapped[AuditAction] = mapped_column(_enum(AuditAction, "audit_action"))
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    __table_args__ = (Index("ix_audit_log_at", "at"),)

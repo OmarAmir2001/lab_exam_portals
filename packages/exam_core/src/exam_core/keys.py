@@ -123,6 +123,21 @@ class PrivateKeyBundle(_OwnedKeyBundle):
         )
 
 
+def normalize_fingerprint(value: str) -> str:
+    return "".join(ch for ch in value.upper() if ch.isalnum())
+
+
+def fingerprints_match(
+    bundle: PublicKeyBundle, signing_fingerprint: str, encryption_fingerprint: str
+) -> bool:
+    """The in-person enrollment check: both fingerprints, as read off the master's screen."""
+    return normalize_fingerprint(signing_fingerprint) == normalize_fingerprint(
+        bundle.signing_fingerprint
+    ) and normalize_fingerprint(encryption_fingerprint) == normalize_fingerprint(
+        bundle.encryption_fingerprint
+    )
+
+
 def generate_key_bundle(role: KeyRole, owner_id: str) -> PrivateKeyBundle:
     """Fresh signing + encryption keys for one party."""
     return PrivateKeyBundle(
@@ -140,5 +155,7 @@ __all__ = [
     "PrivateKeyBundle",
     "PublicKeyBundle",
     "fingerprint",
+    "fingerprints_match",
     "generate_key_bundle",
+    "normalize_fingerprint",
 ]

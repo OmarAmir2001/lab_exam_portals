@@ -1,4 +1,7 @@
-"""`exam-tools`: operator commands for keys, enrollment, the private CA and sample data."""
+"""`exam-tools`: operator commands for keys, the private CA and sample data.
+
+Lab enrollment lives in the distributor: `distributor-admin enroll-lab`.
+"""
 
 import argparse
 import sys
@@ -9,7 +12,7 @@ from exam_core.keys import KeyRole
 from pydantic import ValidationError
 
 from exam_tools import ca as ca_mod
-from exam_tools import enroll, keygen, sample_bank
+from exam_tools import keygen, sample_bank
 from exam_tools.fsutil import ToolError, write_new
 from exam_tools.settings import get_settings
 
@@ -84,26 +87,6 @@ def _cmd_ca_list(args: argparse.Namespace) -> None:
         )
 
 
-def _cmd_enroll_add(args: argparse.Namespace) -> None:
-    bundle = keygen.load_public_keys(args.bundle)
-    entry = enroll.enroll_lab(
-        args.registry, bundle, args.signing_fingerprint, args.encryption_fingerprint
-    )
-    print(f"lab {entry.lab_id!r} enrolled (since {entry.enrolled_at.isoformat()})")
-
-
-def _cmd_enroll_revoke(args: argparse.Namespace) -> None:
-    entry = enroll.revoke_lab(args.registry, args.lab_id)
-    print(f"lab {entry.lab_id!r} enrollment revoked at {entry.revoked_at}")
-    print("also revoke its TLS cert: exam-tools ca revoke --lab-id ...")
-
-
-def _cmd_enroll_list(args: argparse.Namespace) -> None:
-    for e in enroll.load_registry(args.registry).labs:
-        state = f"revoked {e.revoked_at:%Y-%m-%d}" if e.revoked_at else "active"
-        print(f"{e.lab_id:<24}  {e.keys.signing_fingerprint}  {state}")
-
-
 def _cmd_sample_bank(args: argparse.Namespace) -> None:
     if args.xlsx_subject:
         count = sample_bank.write_sample_template(
@@ -170,27 +153,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = ca_sub.add_parser("list", help="list issued certs")
     p.add_argument("--dir", required=True, type=Path)
     p.set_defaults(func=_cmd_ca_list)
-
-    enroll_parser = sub.add_parser("enroll", help="lab enrollment registry at the distributor")
-    enroll_sub = enroll_parser.add_subparsers(required=True)
-
-    p = enroll_sub.add_parser("add", help="enroll a lab after checking fingerprints in person")
-    p.add_argument("--registry", required=True, type=Path)
-    p.add_argument("--bundle", required=True, type=Path, help="the lab's public.json")
-    p.add_argument("--signing-fingerprint", required=True, help="as read from the master's screen")
-    p.add_argument(
-        "--encryption-fingerprint", required=True, help="as read from the master's screen"
-    )
-    p.set_defaults(func=_cmd_enroll_add)
-
-    p = enroll_sub.add_parser("revoke", help="revoke a lab's enrollment")
-    p.add_argument("--registry", required=True, type=Path)
-    p.add_argument("--lab-id", required=True)
-    p.set_defaults(func=_cmd_enroll_revoke)
-
-    p = enroll_sub.add_parser("list", help="list enrolled labs")
-    p.add_argument("--registry", required=True, type=Path)
-    p.set_defaults(func=_cmd_enroll_list)
 
     p = sub.add_parser("sample-bank", help="write a synthetic question bank (JSON) for development")
     p.add_argument("--out", required=True, type=Path)

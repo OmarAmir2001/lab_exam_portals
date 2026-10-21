@@ -1,0 +1,523 @@
+"""Repositories: the only code that issues database queries.
+
+Transactions are owned by the controllers (`async with session.begin()`); repository methods
+run inside whatever transaction the caller opened.
+"""
+
+import uuid
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from distributor.enums import (
+    AuditAction,
+    PackageStatus,
+    RecipeStatus,
+    UploadStatus,
+    UserRole,
+)
+from distributor.models import tables as t
+
+
+async def end_read(session: AsyncSession) -> None:
+    """End the implicit transaction a read opened, and detach what it loaded.
+
+    Not `rollback()`: that expires every loaded object, and touching one afterwards would
+    lazy-load inside async code (MissingGreenlet). Sessions use expire_on_commit=False, so a
+    commit of a read-only transaction just releases the connection. Detaching (`expunge_all`)
+    keeps read results immune to a later failed write in the same request, whose rollback
+    would otherwise expire them too. Writes always re-fetch the rows they change, with a lock.
+    """
+    await session.commit()
+    session.expunge_all()
+
+
+class _Repo:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+
+class AuditRepo(_Repo):
+    async def record(self, actor: str, action: AuditAction, **details: Any) -> None:
+        self.session.add(t.AuditEntry(actor=actor, action=action, details=details))
+
+    async def latest(self, limit: int = 50) -> list[t.AuditEntry]:
+        stmt = select(t.AuditEntry).order_by(t.AuditEntry.id.desc()).limit(limit)
+        return list((await self.session.scalars(stmt)).all())
+
+
+class UserRepo(_Repo):
+    async def by_username(self, username: str) -> t.User | None:
+        return await self.session.scalar(select(t.User).where(t.User.username == username.lower()))
+
+    async def by_id(self, user_id: uuid.UUID) -> t.User | None:
+        return await self.session.get(t.User, user_id)
+
+    async def create(
+        self, username: str, display_name: str, password_hash: str, role: UserRole
+    ) -> t.User:
+        user = t.User(
+            username=username.lower(),
+            display_name=display_name,
+            password_hash=password_hash,
+            role=role,
+        )
+        self.session.add(user)
+        await self.session.flush()
+        return user
+
+
+class SessionRepo(_Repo):
+    async def create(
+        self, user_id: uuid.UUID, token_hash: str, csrf: str, expires_at: datetime
+    ) -> None:
+        self.session.add(
+            t.Session(
+                user_id=user_id, token_hash=token_hash, csrf_token=csrf, expires_at=expires_at
+            )
+        )
+
+    async def active(self, token_hash: str, now: datetime) -> tuple[t.Session, t.User] | None:
+        stmt = (
+            select(t.Session, t.User)
+            .join(t.User, t.User.id == t.Session.user_id)
+            .where(t.Session.token_hash == token_hash, t.Session.expires_at > now, t.User.is_active)
+        )
+        row = (await self.session.execute(stmt)).first()
+        return (row[0], row[1]) if row else None
+
+    async def delete(self, token_hash: str) -> None:
+        await self.session.execute(delete(t.Session).where(t.Session.token_hash == token_hash))
+
+    async def delete_expired(self, now: datetime) -> None:
+        await self.session.execute(delete(t.Session).where(t.Session.expires_at <= now))
+
+
+class LoginFailureRepo(_Repo):
+    async def record(self, username: str, ip: str) -> None:
+        self.session.add(t.LoginFailure(username=username.lower(), ip=ip))
+
+    async def count_since(self, username: str, ip: str, since: datetime) -> tuple[int, int]:
+        by_user = await self.session.scalar(
+            select(func.count()).where(
+                t.LoginFailure.username == username.lower(), t.LoginFailure.at >= since
+            )
+        )
+        by_ip = await self.session.scalar(
+            select(func.count()).where(t.LoginFailure.ip == ip, t.LoginFailure.at >= since)
+        )
+        return int(by_user or 0), int(by_ip or 0)
+
+
+class SubjectRepo(_Repo):
+    async def create(self, code: str, title: str, chapters: Sequence[int]) -> t.Subject:
+        subject = t.Subject(code=code, title=title, chapters=sorted(set(chapters)))
+        self.session.add(subject)
+        await self.session.flush()
+        return subject
+
+    async def by_code(self, code: str) -> t.Subject | None:
+        return await self.session.scalar(select(t.Subject).where(t.Subject.code == code))
+
+    async def owned_by(self, code: str, user_id: uuid.UUID) -> t.Subject | None:
+        stmt = (
+            select(t.Subject)
+            .join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id)
+            .where(t.Subject.code == code, t.SubjectOwner.user_id == user_id)
+        )
+        return await self.session.scalar(stmt)
+
+    async def list_owned(self, user_id: uuid.UUID) -> list[t.Subject]:
+        stmt = (
+            select(t.Subject)
+            .join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id)
+            .where(t.SubjectOwner.user_id == user_id)
+            .order_by(t.Subject.code)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def add_owner(self, subject_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        await self.session.execute(
+            pg_insert(t.SubjectOwner)
+            .values(subject_id=subject_id, user_id=user_id)
+            .on_conflict_do_nothing()
+        )
+
+
+class ImageRepo(_Repo):
+    async def store(
+        self, sha256: str, media_type: str, width: int, height: int, data: bytes
+    ) -> None:
+        await self.session.execute(
+            pg_insert(t.Image)
+            .values(sha256=sha256, media_type=media_type, width=width, height=height, data=data)
+            .on_conflict_do_nothing(index_elements=["sha256"])
+        )
+
+    async def get_many(self, hashes: Sequence[str]) -> list[t.Image]:
+        if not hashes:
+            return []
+        stmt = select(t.Image).where(t.Image.sha256.in_(set(hashes)))
+        return list((await self.session.scalars(stmt)).all())
+
+    async def get(self, sha256: str) -> t.Image | None:
+        return await self.session.get(t.Image, sha256)
+
+    async def used_by_subject(self, sha256: str, subject_id: uuid.UUID) -> bool:
+        in_bank = await self.session.scalar(
+            select(func.count()).where(
+                t.Question.subject_id == subject_id, t.Question.image_sha256 == sha256
+            )
+        )
+        if in_bank:
+            return True
+        uploads = await self.session.scalars(
+            select(t.Upload.image_names).where(t.Upload.subject_id == subject_id)
+        )
+        return any(sha256 in names.values() for names in uploads)
+
+
+class UploadRepo(_Repo):
+    async def pending_with_hash(self, subject_id: uuid.UUID, content_hash: str) -> t.Upload | None:
+        stmt = select(t.Upload).where(
+            t.Upload.subject_id == subject_id,
+            t.Upload.content_hash == content_hash,
+            t.Upload.status == UploadStatus.PENDING,
+        )
+        return await self.session.scalar(stmt)
+
+    async def create(self, **fields: Any) -> t.Upload:
+        upload = t.Upload(status=UploadStatus.PENDING, **fields)
+        self.session.add(upload)
+        await self.session.flush()
+        return upload
+
+    async def get_for_subject(
+        self, upload_id: uuid.UUID, subject_id: uuid.UUID, *, lock: bool = False
+    ) -> t.Upload | None:
+        stmt = select(t.Upload).where(t.Upload.id == upload_id, t.Upload.subject_id == subject_id)
+        if lock:
+            stmt = stmt.with_for_update()
+        return await self.session.scalar(stmt)
+
+    async def list_for_subject(self, subject_id: uuid.UUID, limit: int = 20) -> list[t.Upload]:
+        stmt = (
+            select(t.Upload)
+            .where(t.Upload.subject_id == subject_id)
+            .order_by(t.Upload.created_at.desc())
+            .limit(limit)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+
+class QuestionRepo(_Repo):
+    async def current_for_ids(
+        self, subject_id: uuid.UUID, ids: Sequence[str], *, lock: bool = False
+    ) -> dict[str, t.Question]:
+        if not ids:
+            return {}
+        stmt = select(t.Question).where(
+            t.Question.subject_id == subject_id, t.Question.is_current, t.Question.id.in_(set(ids))
+        )
+        if lock:
+            stmt = stmt.with_for_update()
+        return {q.id: q for q in (await self.session.scalars(stmt)).all()}
+
+    async def ids_in_other_subjects(self, subject_id: uuid.UUID, ids: Sequence[str]) -> set[str]:
+        if not ids:
+            return set()
+        stmt = select(t.Question.id).where(
+            t.Question.subject_id != subject_id, t.Question.id.in_(set(ids))
+        )
+        return set((await self.session.scalars(stmt)).all())
+
+    async def retire_current(self, question_id: str) -> None:
+        await self.session.execute(
+            update(t.Question)
+            .where(t.Question.id == question_id, t.Question.is_current)
+            .values(is_current=False)
+        )
+        await self.session.flush()
+
+    async def add(self, **fields: Any) -> None:
+        self.session.add(t.Question(is_current=True, **fields))
+        await self.session.flush()
+
+    async def current_bank(self, subject_id: uuid.UUID) -> list[t.Question]:
+        stmt = (
+            select(t.Question)
+            .where(t.Question.subject_id == subject_id, t.Question.is_current)
+            .order_by(t.Question.type, t.Question.chapter, t.Question.id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def page(
+        self, subject_id: uuid.UUID, after_id: str = "", limit: int = 50
+    ) -> list[t.Question]:
+        stmt = (
+            select(t.Question)
+            .where(
+                t.Question.subject_id == subject_id, t.Question.is_current, t.Question.id > after_id
+            )
+            .order_by(t.Question.id)
+            .limit(limit)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def stats(self, subject_id: uuid.UUID) -> list[tuple[str, int, str, int]]:
+        stmt = (
+            select(t.Question.type, t.Question.chapter, t.Question.difficulty, func.count())
+            .where(t.Question.subject_id == subject_id, t.Question.is_current)
+            .group_by(t.Question.type, t.Question.chapter, t.Question.difficulty)
+            .order_by(t.Question.type, t.Question.chapter, t.Question.difficulty)
+        )
+        return [(r[0], r[1], r[2], r[3]) for r in (await self.session.execute(stmt)).all()]
+
+
+class RecipeRepo(_Repo):
+    async def create(self, **fields: Any) -> t.Recipe:
+        recipe = t.Recipe(status=RecipeStatus.DRAFT, **fields)
+        self.session.add(recipe)
+        await self.session.flush()
+        return recipe
+
+    async def get_for_subject(
+        self, recipe_id: uuid.UUID, subject_id: uuid.UUID, *, lock: bool = False
+    ) -> t.Recipe | None:
+        stmt = select(t.Recipe).where(t.Recipe.id == recipe_id, t.Recipe.subject_id == subject_id)
+        if lock:
+            stmt = stmt.with_for_update()
+        return await self.session.scalar(stmt)
+
+    async def by_name(self, subject_id: uuid.UUID, name: str) -> t.Recipe | None:
+        stmt = select(t.Recipe).where(t.Recipe.subject_id == subject_id, t.Recipe.name == name)
+        return await self.session.scalar(stmt)
+
+    async def list_for_subject(self, subject_id: uuid.UUID) -> list[t.Recipe]:
+        stmt = select(t.Recipe).where(t.Recipe.subject_id == subject_id).order_by(t.Recipe.name)
+        return list((await self.session.scalars(stmt)).all())
+
+
+class LabRepo(_Repo):
+    async def upsert(self, lab_id: str, name: str, seat_count: int) -> None:
+        stmt = pg_insert(t.Lab).values(id=lab_id, name=name, seat_count=seat_count)
+        await self.session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["id"], set_={"name": name, "seat_count": seat_count}
+            )
+        )
+
+    async def get(self, lab_id: str) -> t.Lab | None:
+        return await self.session.get(t.Lab, lab_id)
+
+    async def active_enrollment(self, lab_id: str) -> t.LabEnrollment | None:
+        stmt = select(t.LabEnrollment).where(
+            t.LabEnrollment.lab_id == lab_id, t.LabEnrollment.revoked_at.is_(None)
+        )
+        return await self.session.scalar(stmt)
+
+    async def enroll(self, lab_id: str, signing_public: bytes, encryption_public: bytes) -> None:
+        self.session.add(
+            t.LabEnrollment(
+                lab_id=lab_id, signing_public=signing_public, encryption_public=encryption_public
+            )
+        )
+        await self.session.flush()
+
+    async def revoke(self, lab_id: str, now: datetime) -> int:
+        result = await self.session.execute(
+            update(t.LabEnrollment)
+            .where(t.LabEnrollment.lab_id == lab_id, t.LabEnrollment.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        return result.rowcount or 0
+
+    async def list_all(self) -> list[tuple[t.Lab, t.LabEnrollment | None]]:
+        stmt = (
+            select(t.Lab, t.LabEnrollment)
+            .outerjoin(
+                t.LabEnrollment,
+                (t.LabEnrollment.lab_id == t.Lab.id) & t.LabEnrollment.revoked_at.is_(None),
+            )
+            .order_by(t.Lab.id)
+        )
+        return [(r[0], r[1]) for r in (await self.session.execute(stmt)).all()]
+
+
+class NonceRepo(_Repo):
+    async def claim(self, lab_id: str, nonce: str) -> bool:
+        """True the first time a nonce is seen; False on a replay (the primary key decides)."""
+        result = await self.session.execute(
+            pg_insert(t.SyncNonce)
+            .values(lab_id=lab_id, nonce=nonce)
+            .on_conflict_do_nothing()
+            .returning(t.SyncNonce.nonce)
+        )
+        return result.first() is not None
+
+    async def count_since(self, lab_id: str, since: datetime) -> int:
+        count = await self.session.scalar(
+            select(func.count()).where(t.SyncNonce.lab_id == lab_id, t.SyncNonce.seen_at >= since)
+        )
+        return int(count or 0)
+
+    async def prune(self, older_than: datetime) -> None:
+        await self.session.execute(delete(t.SyncNonce).where(t.SyncNonce.seen_at < older_than))
+
+
+class ExamRepo(_Repo):
+    async def get(self, exam_id: str, *, lock: bool = False) -> t.Exam | None:
+        stmt = select(t.Exam).where(t.Exam.id == exam_id)
+        if lock:
+            stmt = stmt.with_for_update()
+        return await self.session.scalar(stmt)
+
+    async def create(self, **fields: Any) -> t.Exam:
+        exam = t.Exam(**fields)
+        self.session.add(exam)
+        await self.session.flush()
+        return exam
+
+    async def add_lab(self, exam_id: str, lab_id: str) -> None:
+        await self.session.execute(
+            pg_insert(t.ExamLab).values(exam_id=exam_id, lab_id=lab_id).on_conflict_do_nothing()
+        )
+
+    async def lab_ids(self, exam_id: str) -> list[str]:
+        stmt = (
+            select(t.ExamLab.lab_id).where(t.ExamLab.exam_id == exam_id).order_by(t.ExamLab.lab_id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def replace_roster(
+        self,
+        exam_id: str,
+        lab_id: str,
+        waves: Sequence[tuple[int, str]],
+        entries: Sequence[tuple[str, str, int]],
+    ) -> None:
+        """Atomic inside the caller's transaction: old waves and roster go, new ones arrive."""
+        await self.session.execute(
+            delete(t.RosterEntry).where(
+                t.RosterEntry.exam_id == exam_id, t.RosterEntry.lab_id == lab_id
+            )
+        )
+        existing_codes = {
+            w.number: w.wave_code
+            for w in (
+                await self.session.scalars(
+                    select(t.ExamWave).where(
+                        t.ExamWave.exam_id == exam_id, t.ExamWave.lab_id == lab_id
+                    )
+                )
+            ).all()
+        }
+        await self.session.execute(
+            delete(t.ExamWave).where(t.ExamWave.exam_id == exam_id, t.ExamWave.lab_id == lab_id)
+        )
+        for number, new_code in waves:  # keep a code already handed out for the same wave
+            self.session.add(
+                t.ExamWave(
+                    exam_id=exam_id,
+                    lab_id=lab_id,
+                    number=number,
+                    wave_code=existing_codes.get(number, new_code),
+                )
+            )
+        await self.session.flush()
+        for start in range(0, len(entries), 500):
+            self.session.add_all(
+                t.RosterEntry(exam_id=exam_id, lab_id=lab_id, student_id=s, name=n, wave=w)
+                for s, n, w in entries[start : start + 500]
+            )
+            await self.session.flush()
+
+    async def students_in_other_labs(
+        self, exam_id: str, lab_id: str, student_ids: Sequence[str]
+    ) -> set[str]:
+        if not student_ids:
+            return set()
+        stmt = select(t.RosterEntry.student_id).where(
+            t.RosterEntry.exam_id == exam_id,
+            t.RosterEntry.lab_id != lab_id,
+            t.RosterEntry.student_id.in_(set(student_ids)),
+        )
+        return set((await self.session.scalars(stmt)).all())
+
+    async def waves(self, exam_id: str, lab_id: str) -> list[t.ExamWave]:
+        stmt = (
+            select(t.ExamWave)
+            .where(t.ExamWave.exam_id == exam_id, t.ExamWave.lab_id == lab_id)
+            .order_by(t.ExamWave.number)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def roster(self, exam_id: str, lab_id: str) -> list[t.RosterEntry]:
+        stmt = (
+            select(t.RosterEntry)
+            .where(t.RosterEntry.exam_id == exam_id, t.RosterEntry.lab_id == lab_id)
+            .order_by(t.RosterEntry.wave, t.RosterEntry.student_id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+
+class PackageRepo(_Repo):
+    async def supersede_current(self, exam_id: str, lab_id: str) -> None:
+        await self.session.execute(
+            update(t.Package)
+            .where(
+                t.Package.exam_id == exam_id,
+                t.Package.lab_id == lab_id,
+                t.Package.status != PackageStatus.SUPERSEDED,
+            )
+            .values(status=PackageStatus.SUPERSEDED)
+        )
+        await self.session.flush()
+
+    async def add(self, **fields: Any) -> None:
+        self.session.add(t.Package(status=PackageStatus.BUILT, **fields))
+        await self.session.flush()
+
+    async def current_for_exam(self, exam_id: str) -> list[t.Package]:
+        stmt = (
+            select(t.Package)
+            .where(t.Package.exam_id == exam_id, t.Package.status != PackageStatus.SUPERSEDED)
+            .order_by(t.Package.lab_id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def publish_exam(self, exam_id: str) -> int:
+        result = await self.session.execute(
+            update(t.Package)
+            .where(t.Package.exam_id == exam_id, t.Package.status == PackageStatus.BUILT)
+            .values(status=PackageStatus.PUBLISHED)
+        )
+        return result.rowcount or 0
+
+    async def published_for_lab(self, lab_id: str, now: datetime) -> list[t.Package]:
+        stmt = (
+            select(t.Package)
+            .where(
+                t.Package.lab_id == lab_id,
+                t.Package.status == PackageStatus.PUBLISHED,
+                t.Package.valid_until > now,
+            )
+            .order_by(t.Package.built_at)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def published_by_id(self, package_id: str, lab_id: str) -> t.Package | None:
+        stmt = select(t.Package).where(
+            t.Package.id == package_id,
+            t.Package.lab_id == lab_id,
+            t.Package.status == PackageStatus.PUBLISHED,
+        )
+        return await self.session.scalar(stmt)
+
+
+def window_start(now: datetime, minutes: int) -> datetime:
+    return now - timedelta(minutes=minutes)

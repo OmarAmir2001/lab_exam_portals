@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ subject.code }}{% endblock %}
+{% block status %}{% if done %}{{ message(done) }}{% endif %}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb" class="crumbs"><a href="/subjects">Subjects</a> / {{ subject.code }}</nav>
+<h1>{{ subject.code }} <span dir="auto" class="subtitle">{{ subject.title }}</span></h1>
+
+<section class="card" aria-labelledby="bank-h">
+  <h2 id="bank-h">Question bank</h2>
+  {% if stats %}
+  <table>
+    <caption class="visually-hidden">Approved questions by type, chapter and difficulty</caption>
+    <thead><tr><th scope="col">Type</th><th scope="col">Chapter</th><th scope="col">Difficulty</th><th scope="col" class="num">Questions</th></tr></thead>
+    <tbody>
+    {% for qtype, chapter, difficulty, count in stats %}
+      <tr><td>{{ type_label(qtype) }}</td><td>{{ chapter }}</td><td>{{ difficulty }}</td><td class="num">{{ count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><a href="/subjects/{{ subject.code }}/questions">See all questions</a> · <a href="/subjects/{{ subject.code }}/bank.xlsx">Download the bank to edit it</a></p>
+  {% else %}
+  <p class="empty">No approved questions yet. Download a template below, fill it in, and upload it.</p>
+  {% endif %}
+</section>
+
+<section class="card" aria-labelledby="tpl-h">
+  <h2 id="tpl-h">1. Download a template</h2>
+  <form method="get" action="/subjects/{{ subject.code }}/template.xlsx" class="stack">
+    <fieldset>
+      <legend>Question types in this bank</legend>
+      {% for t in types %}
+      <label class="check"><input type="checkbox" name="types" value="{{ t.value }}" checked> {{ type_label(t.value) }}</label>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Download template (.xlsx)</button>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="up-h">
+  <h2 id="up-h">2. Upload the filled template</h2>
+  <form method="post" action="/subjects/{{ subject.code }}/uploads" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+    <div class="field">
+      <label for="workbook">Filled template (.xlsx)</label>
+      <input id="workbook" name="workbook" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+    </div>
+    <div class="field">
+      <label for="images">Pictures (.zip of PNG, JPG or WebP, optional)</label>
+      <input id="images" name="images" type="file" accept=".zip,application/zip">
+    </div>
+    <button type="submit" class="button-primary" data-busy-label="Uploading and checking… this can take a few seconds">Upload and check</button>
+  </form>
+</section>
+
+{% if uploads %}
+<section class="card" aria-labelledby="hist-h">
+  <h2 id="hist-h">Recent uploads</h2>
+  <ul class="plain">
+  {% for u in uploads %}
+    <li><a href="/subjects/{{ subject.code }}/uploads/{{ u.id }}">{{ u.filename }}</a> · {{ u.created_at.strftime("%Y-%m-%d %H:%M") }} · <span class="badge badge-{{ u.status.value }}">{{ u.status.value }}</span></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="rec-h">
+  <h2 id="rec-h">Exam recipes</h2>
+  {% if recipes %}
+  <ul class="plain">
+  {% for r in recipes %}
+    <li><a href="/subjects/{{ subject.code }}/recipes/{{ r.id }}" dir="auto">{{ r.name }}</a> <span class="badge badge-{{ r.status.value }}">{{ r.status.value }}</span></li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No recipes yet. A recipe says how each student's exam is built.</p>{% endif %}
+  <p><a href="/subjects/{{ subject.code }}/recipes/new">New recipe</a></p>
+</section>
+{% endblock %}

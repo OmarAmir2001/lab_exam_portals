@@ -7,12 +7,11 @@ from exam_core.limits import ImportLimits
 from exam_core.questions import AuthoredQuestion
 from exam_core.spreadsheet.parser import parse_question_file
 from exam_tools.cli import EXIT_USAGE_ERROR, main
-from exam_tools.keygen import PUBLIC_KEYS_FILE, load_public_keys
 from exam_tools.sample_bank import CHAPTERS, generate_sample_bank
 
 
 def test_full_operator_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    ca_dir, lab_dir, registry = tmp_path / "ca", tmp_path / "lab", tmp_path / "registry.json"
+    ca_dir, lab_dir = tmp_path / "ca", tmp_path / "lab"
 
     assert main(["ca", "init", "--dir", str(ca_dir)]) == 0
     assert main(["keygen", "--role", "lab_master", "--lab-id", "lab-1", "--out", str(lab_dir)]) == 0
@@ -33,22 +32,7 @@ def test_full_operator_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFi
     ]
     assert main(sign) == 0
 
-    public = load_public_keys(lab_dir / PUBLIC_KEYS_FILE)
-    add = [
-        "enroll",
-        "add",
-        "--registry",
-        str(registry),
-        "--bundle",
-        str(lab_dir / PUBLIC_KEYS_FILE),
-        "--signing-fingerprint",
-        public.signing_fingerprint,
-        "--encryption-fingerprint",
-        public.encryption_fingerprint,
-    ]
-    assert main(add) == 0
     assert main(["ca", "revoke", "--dir", str(ca_dir), "--lab-id", "lab-1"]) == 0
-    assert main(["enroll", "revoke", "--registry", str(registry), "--lab-id", "lab-1"]) == 0
     assert main(["ca", "list", "--dir", str(ca_dir)]) == 0
     assert "revoked" in capsys.readouterr().out
 

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Your subjects{% endblock %}
+{% block content %}
+<h1>Your subjects</h1>
+{% if subjects %}
+<ul class="cards">
+  {% for s in subjects %}
+  <li class="card"><a href="/subjects/{{ s.code }}"><strong>{{ s.code }}</strong> <span dir="auto">{{ s.title }}</span></a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">No subjects are assigned to you yet. Ask the exam coordinator to add you to your subjects.</p>
+{% endif %}
+{% endblock %}

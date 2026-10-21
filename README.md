@@ -9,7 +9,7 @@ connect into a lab.
 
 ```
 packages/exam_core/   shared models, grading, crypto helpers, file formats (no web/DB code)
-tools/                exam-tools CLI: keys, enrollment, private CA, sample data
+tools/                exam-tools CLI: keys, private CA, sample data
 tests/                pytest suite
 scripts/check.sh      CI-style gate (lockfile, format, lint, tests)
 ```
@@ -57,7 +57,8 @@ exam-tools ca sign --dir var/ca --csr tls.csr --kind lab_client --subject lab-23
 **4. Enroll the lab at the distributor (fingerprints read from the master's screen, in person)**
 
 ```bash
-exam-tools enroll add --registry var/distributor/registry.json --bundle public.json \
+distributor-admin add-lab --id lab-2305 --name "Lab 2305" --seats 48
+distributor-admin enroll-lab --bundle public.json \
     --signing-fingerprint XXXX-... --encryption-fingerprint YYYY-...
 ```
 
@@ -66,7 +67,7 @@ exam-tools enroll add --registry var/distributor/registry.json --bundle public.j
 
 ```bash
 exam-tools ca revoke --dir var/ca --lab-id lab-2305
-exam-tools enroll revoke --registry var/distributor/registry.json --lab-id lab-2305
+distributor-admin revoke-lab --id lab-2305
 ```
 
 The CRL expires after 30 days (`EXAM_TOOLS_CRL_VALIDITY_DAYS`). An expired CRL makes the

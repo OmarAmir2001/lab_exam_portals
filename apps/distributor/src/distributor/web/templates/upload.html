@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Upload report · {{ subject.code }}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb" class="crumbs"><a href="/subjects">Subjects</a> / <a href="/subjects/{{ subject.code }}">{{ subject.code }}</a> / Upload</nav>
+<h1>Upload report <span class="badge badge-{{ upload.status.value }}">{{ upload.status.value }}</span></h1>
+<p class="muted">{{ upload.filename }} · {{ upload.created_at.strftime("%Y-%m-%d %H:%M") }}</p>
+
+<section class="card summary" aria-label="Summary">
+  <p><strong>{{ preview|length }}</strong> question(s) ready · <strong>{{ errors|length }}</strong> problem(s) · <strong>{{ warnings|length }}</strong> warning(s)</p>
+  {% if upload.rejected_file %}<p><a href="/subjects/{{ subject.code }}/uploads/{{ upload.id }}/rejected.xlsx">Download the rows to fix (.xlsx)</a>: each row has its problems in an Errors column.</p>{% endif %}
+</section>
+
+{% if errors %}
+<section class="card" aria-labelledby="err-h">
+  <h2 id="err-h"><span aria-hidden="true">⚠</span> Problems: these rows were not accepted</h2>
+  <table>
+    <thead><tr><th scope="col">Sheet</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Problem</th></tr></thead>
+    <tbody>
+    {% for i in errors %}
+      <tr><td>{{ i.sheet or "file" }}</td><td class="num">{{ i.row or "" }}</td><td>{{ i.column or "" }}{% if i.column_letter %} ({{ i.column_letter }}){% endif %}</td><td dir="auto">{{ i.message }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if warnings %}
+<section class="card" aria-labelledby="warn-h">
+  <h2 id="warn-h">Warnings: accepted, but worth a look</h2>
+  <ul class="plain">{% for i in warnings %}<li>{% if i.sheet %}{{ i.sheet }}{% if i.row %} row {{ i.row }}{% endif %}: {% endif %}<span dir="auto">{{ i.message }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if upload.status.value == "pending" %}
+<section class="card actions" aria-label="Decision">
+  {% if preview %}
+  <form method="post" action="/subjects/{{ subject.code }}/uploads/{{ upload.id }}/approve">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+    <button type="submit" class="button-primary">Approve {{ preview|length }} question(s) into the bank</button>
+  </form>
+  {% endif %}
+  <form method="post" action="/subjects/{{ subject.code }}/uploads/{{ upload.id }}/discard">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+    <button type="submit">Discard this upload</button>
+  </form>
+</section>
+{% endif %}
+
+{% if preview %}
+<section aria-labelledby="prev-h">
+  <h2 id="prev-h">Preview: as students will see them</h2>
+  <p class="muted">Students see questions and options in a shuffled order. The answer key line is only shown to you.</p>
+  {% for item in preview %}
+    {% with q = item.question, source = item.sheet ~ " row " ~ item.row, edits = item.edits_id %}
+      {% include "partials/question.html" %}
+    {% endwith %}
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

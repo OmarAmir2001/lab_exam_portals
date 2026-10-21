@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Bank · {{ subject.code }}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb" class="crumbs"><a href="/subjects">Subjects</a> / <a href="/subjects/{{ subject.code }}">{{ subject.code }}</a> / Questions</nav>
+<h1>Questions in the bank</h1>
+{% if questions %}
+  {% for row, q in questions %}
+    {% with source = row.id ~ " v" ~ row.version, edits = None %}{% include "partials/question.html" %}{% endwith %}
+  {% endfor %}
+  {% if next_after %}<p><a href="?after={{ next_after }}">Next page</a></p>{% endif %}
+{% else %}
+  <p class="empty">No questions yet.</p>
+{% endif %}
+{% endblock %}
