@@ -301,6 +301,23 @@ class Package(Base):
     )
 
 
+class ResultsFile(Base):
+    """A wave's sealed results as received from a master. Stored once; receipts are re-sent."""
+
+    __tablename__ = "results_files"
+    results_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id"))
+    exam_id: Mapped[str] = mapped_column(String(64))
+    package_id: Mapped[str] = mapped_column(String(32))
+    wave: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    sha256: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)  # opened ResultsPayload
+    receipt: Mapped[bytes] = mapped_column(LargeBinary)
+    received_at: Mapped[datetime] = _created()
+    __table_args__ = (UniqueConstraint("exam_id", "lab_id", "wave", name="uq_results_files_wave"),)
+
+
 class SyncNonce(Base):
     __tablename__ = "sync_nonces"
     lab_id: Mapped[str] = mapped_column(String(32), primary_key=True)

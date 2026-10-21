@@ -1,0 +1,248 @@
+"""Repositories: the only code that issues queries. Callers own the transaction."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from master.enums import (
+    ACTIVE_SESSION_STATES,
+    RUNNING_WAVE_STATES,
+    EventKind,
+    PackageState,
+    SessionState,
+    WaveState,
+)
+from master.models import tables as t
+
+CLOCK_FLOOR_KEY = "clock_floor"
+
+
+class _Repo:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+
+class MetaRepo(_Repo):
+    async def get(self, key: str) -> str | None:
+        row = await self.session.get(t.MetaValue, key)
+        return row.value if row else None
+
+    async def put(self, key: str, value: str) -> None:
+        stmt = sqlite_insert(t.MetaValue).values(key=key, value=value)
+        await self.session.execute(
+            stmt.on_conflict_do_update(index_elements=["key"], set_={"value": value})
+        )
+
+
+class EventRepo(_Repo):
+    async def record(
+        self,
+        at: datetime,
+        kind: EventKind,
+        package_id: str | None = None,
+        wave: int | None = None,
+        **detail: Any,
+    ) -> None:
+        self.session.add(
+            t.Event(at=at, kind=kind.value, package_id=package_id, wave=wave, detail=detail)
+        )
+
+    async def for_wave(self, package_id: str, wave: int) -> list[t.Event]:
+        stmt = (
+            select(t.Event)
+            .where(t.Event.package_id == package_id, t.Event.wave == wave)
+            .order_by(t.Event.id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def latest(self, limit: int = 30) -> list[t.Event]:
+        stmt = select(t.Event).order_by(t.Event.id.desc()).limit(limit)
+        return list((await self.session.scalars(stmt)).all())
+
+
+class PackageRepo(_Repo):
+    async def get(self, package_id: str) -> t.Package | None:
+        return await self.session.get(t.Package, package_id)
+
+    async def ready_for_exam(self, exam_id: str) -> t.Package | None:
+        stmt = select(t.Package).where(
+            t.Package.exam_id == exam_id, t.Package.state == PackageState.READY
+        )
+        return await self.session.scalar(stmt)
+
+    async def ready(self) -> list[t.Package]:
+        stmt = (
+            select(t.Package)
+            .where(t.Package.state == PackageState.READY)
+            .order_by(t.Package.valid_from)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def known_ids(self) -> set[str]:
+        return set((await self.session.scalars(select(t.Package.package_id))).all())
+
+    async def add(self, package: t.Package) -> None:
+        self.session.add(package)
+        await self.session.flush()
+
+    async def supersede(self, package_id: str) -> None:
+        await self.session.execute(
+            update(t.Package)
+            .where(t.Package.package_id == package_id)
+            .values(state=PackageState.SUPERSEDED)
+        )
+        await self.session.flush()
+
+    async def reject(self, at: datetime, sha256: str, reason: str) -> None:
+        self.session.add(t.RejectedPackage(at=at, sha256=sha256, reason=reason))
+
+    async def rejections(self, limit: int = 10) -> list[t.RejectedPackage]:
+        stmt = select(t.RejectedPackage).order_by(t.RejectedPackage.id.desc()).limit(limit)
+        return list((await self.session.scalars(stmt)).all())
+
+
+class WaveRepo(_Repo):
+    async def get(self, package_id: str, number: int) -> t.Wave | None:
+        return await self.session.get(t.Wave, (package_id, number))
+
+    async def for_package(self, package_id: str) -> list[t.Wave]:
+        stmt = select(t.Wave).where(t.Wave.package_id == package_id).order_by(t.Wave.number)
+        return list((await self.session.scalars(stmt)).all())
+
+    async def running(self) -> list[t.Wave]:
+        stmt = select(t.Wave).where(t.Wave.state.in_([s.value for s in RUNNING_WAVE_STATES]))
+        return list((await self.session.scalars(stmt)).all())
+
+    async def any_started_for_package(self, package_id: str) -> bool:
+        count = await self.session.scalar(
+            select(func.count()).where(
+                t.Wave.package_id == package_id, t.Wave.state != WaveState.SCHEDULED
+            )
+        )
+        return bool(count)
+
+
+class RosterRepo(_Repo):
+    async def get(self, package_id: str, student_id: str) -> t.RosterEntry | None:
+        return await self.session.get(t.RosterEntry, (package_id, student_id))
+
+    async def for_wave(self, package_id: str, wave: int) -> list[t.RosterEntry]:
+        stmt = (
+            select(t.RosterEntry)
+            .where(t.RosterEntry.package_id == package_id, t.RosterEntry.wave == wave)
+            .order_by(t.RosterEntry.student_id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def add_many(self, rows: Sequence[t.RosterEntry]) -> None:
+        self.session.add_all(rows)
+        await self.session.flush()
+
+
+class SessionRepo(_Repo):
+    async def by_student(self, package_id: str, student_id: str) -> t.ExamSession | None:
+        stmt = select(t.ExamSession).where(
+            t.ExamSession.package_id == package_id, t.ExamSession.student_id == student_id
+        )
+        return await self.session.scalar(stmt)
+
+    async def latest_at_seat(self, seat: int) -> t.ExamSession | None:
+        """The session this PC belongs to: the newest one at the seat in an unsealed wave."""
+        stmt = (
+            select(t.ExamSession)
+            .join(
+                t.Wave,
+                (t.Wave.package_id == t.ExamSession.package_id)
+                & (t.Wave.number == t.ExamSession.wave),
+            )
+            .where(
+                t.ExamSession.seat == seat,
+                t.Wave.state.in_(
+                    [WaveState.SCHEDULED.value, WaveState.OPEN.value, WaveState.CLOSING.value]
+                ),
+            )
+            .order_by(t.ExamSession.id.desc())
+            .limit(1)
+        )
+        return await self.session.scalar(stmt)
+
+    async def active_seats(self, package_id: str, wave: int) -> set[int]:
+        stmt = select(t.ExamSession.seat).where(
+            t.ExamSession.package_id == package_id,
+            t.ExamSession.wave == wave,
+            t.ExamSession.state.in_([s.value for s in ACTIVE_SESSION_STATES]),
+        )
+        return set((await self.session.scalars(stmt)).all())
+
+    async def for_wave(self, package_id: str, wave: int) -> list[t.ExamSession]:
+        stmt = (
+            select(t.ExamSession)
+            .where(t.ExamSession.package_id == package_id, t.ExamSession.wave == wave)
+            .order_by(t.ExamSession.seat)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def started_past(self, cutoff: datetime) -> list[t.ExamSession]:
+        """STARTED sessions whose deadline is before `cutoff` (now minus grace)."""
+        stmt = select(t.ExamSession).where(
+            t.ExamSession.state == SessionState.STARTED,
+            t.ExamSession.deadline < cutoff,
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def add(self, row: t.ExamSession) -> t.ExamSession:
+        self.session.add(row)
+        await self.session.flush()
+        return row
+
+
+class AnswerRepo(_Repo):
+    async def save_if_newer(
+        self, session_id: int, question_id: str, answer: dict[str, Any], seq: int, at: datetime
+    ) -> bool:
+        """Upsert keyed by (session, question); only a higher sequence number replaces a row.
+
+        Returns False when an equal or newer write is already stored (a retry or a reordering).
+        """
+        stmt = sqlite_insert(t.Answer).values(
+            session_id=session_id, question_id=question_id, answer=answer, seq=seq, saved_at=at
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["session_id", "question_id"],
+            set_={
+                "answer": stmt.excluded.answer,
+                "seq": stmt.excluded.seq,
+                "saved_at": stmt.excluded.saved_at,
+            },
+            where=t.Answer.seq < stmt.excluded.seq,
+        ).returning(t.Answer.seq)
+        return (await self.session.execute(stmt)).first() is not None
+
+    async def for_session(self, session_id: int) -> list[t.Answer]:
+        stmt = select(t.Answer).where(t.Answer.session_id == session_id)
+        return list((await self.session.scalars(stmt)).all())
+
+
+class OutboxRepo(_Repo):
+    async def add(self, item: t.OutboxItem) -> None:
+        self.session.add(item)
+        await self.session.flush()
+
+    async def due(self, now: datetime) -> list[t.OutboxItem]:
+        stmt = (
+            select(t.OutboxItem)
+            .where(t.OutboxItem.acknowledged_at.is_(None), t.OutboxItem.next_attempt_at <= now)
+            .order_by(t.OutboxItem.created_at)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def get(self, results_id: str) -> t.OutboxItem | None:
+        return await self.session.get(t.OutboxItem, results_id)
+
+    async def all(self) -> list[t.OutboxItem]:
+        stmt = select(t.OutboxItem).order_by(t.OutboxItem.created_at.desc())
+        return list((await self.session.scalars(stmt)).all())

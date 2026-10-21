@@ -25,6 +25,9 @@ MESSAGES: dict[Signal, str] = {
     Signal.SYNC_UNAUTHORIZED: "unauthorized",
     Signal.SYNC_REPLAYED: "replayed",
     Signal.SYNC_RATE_LIMITED: "rate limited",
+    Signal.RESULTS_TOO_LARGE: "results too large",
+    Signal.RESULTS_REJECTED: "results rejected",
+    Signal.RESULTS_CONFLICT: "results conflict",
     Signal.OK: "OK",
     Signal.NOT_READY: "Not ready",
 }

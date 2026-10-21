@@ -4,6 +4,7 @@ Kept deliberately small: list this lab's published packages, download one. Every
 signed with the lab's enrolled key (exam_core.sync_auth) on top of the TLS client certificate.
 """
 
+import base64
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -13,8 +14,10 @@ from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from distributor.controllers.results import ResultsController
 from distributor.controllers.sync import SyncController
 from distributor.db import open_database
+from distributor.keys import load_distributor_keys
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
 from distributor.web import health
@@ -27,9 +30,27 @@ _STATUS_FOR = {
     Signal.SYNC_REPLAYED: status.HTTP_401_UNAUTHORIZED,
     Signal.SYNC_RATE_LIMITED: status.HTTP_429_TOO_MANY_REQUESTS,
     Signal.NOT_FOUND: status.HTTP_404_NOT_FOUND,
+    Signal.RESULTS_TOO_LARGE: status.HTTP_413_CONTENT_TOO_LARGE,
+    Signal.RESULTS_REJECTED: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    Signal.RESULTS_CONFLICT: status.HTTP_409_CONFLICT,
+    Signal.NOT_READY: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 router = APIRouter(prefix="/api/v1/sync", tags=["Sync"])
+
+
+async def _limited_body(request: Request, max_bytes: int) -> bytes:
+    """Never read more than the limit, whatever Content-Length claims."""
+    claimed = request.headers.get("content-length")
+    if claimed is not None and (not claimed.isdigit() or int(claimed) > max_bytes):
+        raise SignalError(Signal.RESULTS_TOO_LARGE)
+    chunks, total = [], 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > max_bytes:
+            raise SignalError(Signal.RESULTS_TOO_LARGE)
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 async def signed_lab(
@@ -37,7 +58,8 @@ async def signed_lab(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> str:
-    body = await request.body()
+    body = await _limited_body(request, settings.RESULTS_MAX_BYTES)
+    request.state.body = body
     return await SyncController(session, settings).authenticate(
         request.headers.get(HEADER_NAME, ""),
         method=request.method,
@@ -82,6 +104,20 @@ async def download_package(
     return Response(data, media_type="application/octet-stream")
 
 
+@router.post("/results")
+async def receive_results(
+    request: Request,
+    lab_id: str = Depends(signed_lab),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, str]:
+    keys = request.app.state.distributor_keys
+    if keys is None:
+        raise SignalError(Signal.NOT_READY)
+    receipt = await ResultsController(session, settings, keys).receive(lab_id, request.state.body)
+    return {"signal": Signal.OK.value, "receipt": base64.b64encode(receipt).decode("ascii")}
+
+
 def create_sync_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -100,6 +136,12 @@ def create_sync_app(settings: Settings) -> FastAPI:
     )
     app.state.settings = settings
     app.state.db = None
+    # Needed to open results and sign receipts; a bad path fails at startup, not mid-exam.
+    app.state.distributor_keys = (
+        load_distributor_keys(settings.DISTRIBUTOR_KEYS_PATH)
+        if settings.DISTRIBUTOR_KEYS_PATH is not None
+        else None
+    )
     app.include_router(health.router)
     app.include_router(router)
 

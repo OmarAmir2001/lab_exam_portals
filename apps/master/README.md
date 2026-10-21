@@ -1,0 +1,72 @@
+# Lab master
+
+One small computer per lab, with two network ports. It downloads the lab's sealed exam package
+days before the exam, runs the waves, keeps the official clock, autosaves every answer, gives
+each student their own drawn and shuffled paper, and seals each wave's results for the
+distributor. **The exam never depends on the outside link.**
+
+One process (`lab-master`) runs everything:
+
+| Part | Listens on | Who reaches it |
+|---|---|---|
+| Portal API (`/api/portal/*`) | `MASTER_PORTAL_HOST:PORT` (lab network) | Student PCs. A PC is known only by its address, mapped to a seat in `lab.yaml` |
+| Proctor admin (web) | `MASTER_ADMIN_HOST:PORT` | Only `MASTER_ADMIN_ALLOWED_ADDRESSES` (the proctor station) |
+| Ticker | none | Every 2 s: persists the clock floor, logs clock jumps, locks sessions whose time is up |
+| Sync worker | outbound only | The distributor, over mutual TLS. Paused while a wave runs |
+
+Run it as a **single process** (SQLite, in-memory pools, one clock). Never run replicas.
+
+## Configure
+
+1. Generate keys and a TLS key/CSR on this machine (`exam-tools keygen`, `exam-tools tls-request`);
+   enroll the lab at the distributor in person (see the root README).
+2. Write `lab.yaml`:
+   ```yaml
+   lab_id: lab-2305
+   seats:
+     1: 10.23.5.11
+     2: 10.23.5.12
+   ```
+3. Copy `.env.example` to `.env` and fill it in (a test checks the list is complete).
+4. `(cd apps/master && uv run alembic upgrade head)`, then `uv run lab-master`.
+
+Startup fails loudly if the keys are readable by others, belong to another lab, the distributor
+key isn't a distributor key, `lab.yaml` is for another lab, or SQLite is older than 3.37.
+
+## A wave, from the proctor station
+
+1. **Sync** shows the package arrived ("CS101 Midterm, 2 waves").
+2. **Check in** students: type or scan the student ID. The master gives a free seat (or the one
+   you type) and that PC shows "Press Start". Scanning the same card again changes nothing.
+3. **Open the wave** with the code the coordinator gives you (any case; spaces or dashes optional).
+4. Students press Start. Each gets their own paper; their own 15 minutes count from Start, capped
+   by the wave's cutoff (opening time + duration + `LATE_START_MINUTES`, unless the package sets it).
+5. **Close the wave** when everyone has started (no more starts). Students already writing finish their own time.
+6. **Seal results** once nobody is still writing. The sealed file waits in the outbox until the
+   distributor returns a signed receipt; the screen shows what is waiting.
+
+A PC fails mid-exam? **Move the student to another seat.** Their remaining time is kept and the
+move is logged. A student missing from the roster? **Add them at the desk** (logged and reported).
+
+## Restarts, clocks and the link
+
+- **The clock:** the master reads the system clock once at start, then counts with the monotonic clock,
+  so changing the system clock during an exam changes nothing. It also records the time every tick; after
+  a restart it never starts earlier than that, so setting the clock back gives no one extra time.
+  Clock jumps are logged.
+- **A restart mid-wave loses nothing:** answers are saved as they arrive, and each student's paper is stored.
+  Students already writing continue at once. To let *new* students start, the proctor re-enters
+  the wave code (the decrypted pool is kept in memory only).
+- **Link down:** packages arrive days early, a running wave never uses the link, and results wait in
+  the outbox (retried with backoff) until a receipt for exactly those bytes verifies.
+
+## Backup
+
+The admin page has **Back up the database now**. It uses SQLite's online backup API and writes
+`DATA_DIR/backups/master-YYYYmmdd-HHMMSS.db` (mode 0600). To restore: stop `lab-master`, copy the
+backup to `DATA_DIR/master.db`, delete any `master.db-wal` and `master.db-shm`, and start again.
+
+## Test
+
+`scripts/check.sh` from the repo root. Master tests use a temporary SQLite file (never `:memory:`).
+The integration tests also need the test PostgreSQL that `check.sh` starts.

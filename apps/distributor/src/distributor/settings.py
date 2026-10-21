@@ -70,6 +70,7 @@ class Settings(DatabaseSettings):
     SYNC_TLS_CRL: Path | None = None
     SYNC_MAX_CLOCK_SKEW_SECONDS: int = Field(300, gt=0)
     SYNC_RATE_LIMIT_PER_MINUTE: int = Field(60, gt=0)
+    RESULTS_MAX_BYTES: int = Field(20 * 1024 * 1024, gt=0)
 
     model_config = _ENV
 

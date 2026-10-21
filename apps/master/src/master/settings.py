@@ -1,0 +1,98 @@
+"""Lab master settings: one typed object, validated at startup. `.env.example` lists them all."""
+
+import ipaddress
+from functools import lru_cache
+from pathlib import Path
+
+from exam_core.ids import LabId
+from exam_core.wavecode import KdfParams
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+_ENV = SettingsConfigDict(env_file=".env", env_prefix="MASTER_", extra="ignore")
+
+
+def _require_absolute(value: Path | None) -> Path | None:
+    if value is not None and not value.is_absolute():
+        raise ValueError("must be an absolute path")
+    return value
+
+
+class DatabaseSettings(BaseSettings):
+    """The subset migrations need."""
+
+    DATA_DIR: Path  # holds master.db (+ -wal, -shm) and backups; absolute
+
+    model_config = _ENV
+
+    _abs = field_validator("DATA_DIR")(_require_absolute)
+
+    @property
+    def sqlite_path(self) -> Path:
+        return self.DATA_DIR / "master.db"
+
+    @property
+    def backup_dir(self) -> Path:
+        return self.DATA_DIR / "backups"
+
+
+class Settings(DatabaseSettings):
+    LAB_ID: LabId
+    LAB_CONFIG_PATH: Path  # lab.yaml: seat number -> PC address
+    KEYS_PATH: Path  # this master's private.json (mode 0600)
+    DISTRIBUTOR_PUBLIC_KEY_PATH: Path  # the distributor's public.json, pinned at enrollment
+
+    # --- talking to the distributor (outbound only, mutual TLS) ---------------------------
+    DISTRIBUTOR_URL: str | None = None  # https://exams.institute.example:8443 ; None = no link
+    SYNC_TLS_CERT: Path | None = None
+    SYNC_TLS_KEY: Path | None = None
+    SYNC_TLS_CA: Path | None = None
+    SYNC_INTERVAL_SECONDS: int = Field(300, ge=5)
+    SYNC_BACKOFF_MAX_SECONDS: int = Field(3600, ge=5)
+    SYNC_TIMEOUT_SECONDS: float = Field(30.0, gt=0)
+    PACKAGE_MAX_BYTES: int = Field(50 * 1024 * 1024, gt=0)
+    MIN_KDF_OPSLIMIT: int = Field(KdfParams.interactive().opslimit, ge=1)
+    MIN_KDF_MEMLIMIT: int = Field(KdfParams.interactive().memlimit, ge=8192)
+
+    # --- listeners ------------------------------------------------------------------------
+    PORTAL_HOST: str = "0.0.0.0"  # noqa: S104 - the lab-side interface; firewall: this port only
+    PORTAL_PORT: int = Field(8443, gt=0, lt=65536)
+    ADMIN_HOST: str = "0.0.0.0"  # noqa: S104 - answers only to ADMIN_ALLOWED_ADDRESSES
+    ADMIN_PORT: int = Field(9443, gt=0, lt=65536)
+    ADMIN_ALLOWED_ADDRESSES: list[IPAddress] = Field(min_length=1)  # the proctor station(s)
+    TLS_CERT: Path | None = None  # server cert for both lab-side listeners (from our CA)
+    TLS_KEY: Path | None = None
+
+    # --- exam rules -----------------------------------------------------------------------
+    GRACE_SECONDS: int = Field(5, ge=0, le=60)
+    LATE_START_MINUTES: int = Field(10, ge=0, le=240)  # wave cutoff = open + duration + this
+    TICK_SECONDS: float = Field(2.0, gt=0, le=30)  # timeout sweep and clock-floor heartbeat
+    CLOCK_JUMP_WARN_SECONDS: int = Field(2, ge=1)
+    ANSWER_MAX_BYTES: int = Field(16 * 1024, gt=0)
+
+    model_config = _ENV
+
+    _abs_paths = field_validator(
+        "LAB_CONFIG_PATH",
+        "KEYS_PATH",
+        "DISTRIBUTOR_PUBLIC_KEY_PATH",
+        "SYNC_TLS_CERT",
+        "SYNC_TLS_KEY",
+        "SYNC_TLS_CA",
+        "TLS_CERT",
+        "TLS_KEY",
+    )(_require_absolute)
+
+    @property
+    def min_kdf(self) -> KdfParams:
+        return KdfParams(opslimit=self.MIN_KDF_OPSLIMIT, memlimit=self.MIN_KDF_MEMLIMIT)
+
+    @property
+    def sync_enabled(self) -> bool:
+        return self.DISTRIBUTOR_URL is not None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # required fields come from the environment

@@ -1,0 +1,185 @@
+"""The full loop over the sync API: publish -> pull -> run a wave -> seal -> push -> receipt."""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+from distributor.controllers.exams import ExamController
+from distributor.controllers.labs import LabController
+from distributor.models import tables as dt
+from distributor.sync.app import create_sync_app
+from exam_core.enums import QuestionType
+from exam_core.questions import TrueFalseAnswer
+from exam_core.recipe import RecipeRule
+from master.controllers.exam import ExamService
+from master.controllers.sync import DistributorClient, SyncWorker
+from master.enums import WaveState
+from master.models.repositories import OutboxRepo, WaveRepo
+from sqlalchemy import select
+
+from tests.distributor.helpers import roster_xlsx
+from tests.distributor.test_exams_packages import _bank_and_recipe
+from tests.master.conftest import DISTRIBUTOR, LAB, FakeClock, make_settings, migrate, runtime_for
+
+LAB_ID = LAB.owner_id
+RULES = (
+    RecipeRule(type=QuestionType.MCQ, count=2),
+    RecipeRule(type=QuestionType.TRUE_FALSE, count=1),
+)
+
+
+async def _publish(db, settings) -> dict[int, str]:
+    await _bank_and_recipe(db, settings, RULES)
+    async with db.sessionmaker() as session:
+        labs = LabController(session)
+        await labs.save_lab(LAB_ID, "Lab 2305", 3, "t")
+        public = LAB.public()
+        await labs.enroll(public, public.signing_fingerprint, public.encryption_fingerprint, "t")
+    now = datetime.now(UTC)
+    async with db.sessionmaker() as session:
+        await ExamController(session, settings).create(
+            exam_id="cs101-mid",
+            subject_code="CS101",
+            recipe_name="Midterm",
+            title="CS101 Midterm",
+            duration_seconds=600,
+            valid_from=now - timedelta(hours=1),
+            valid_until=now + timedelta(days=1),
+            lab_ids=[LAB_ID],
+        )
+    async with db.sessionmaker() as session:
+        await ExamController(session, settings).import_roster(
+            "cs101-mid", LAB_ID, roster_xlsx([("2026001", "طالب أول", 1), ("2026002", "B", 1)]), "t"
+        )
+    async with db.sessionmaker() as session:
+        await ExamController(session, settings).build_packages("cs101-mid", DISTRIBUTOR, "t")
+    async with db.sessionmaker() as session:
+        await ExamController(session, settings).publish("cs101-mid", "t")
+    async with db.sessionmaker() as session:
+        codes = await ExamController(session, settings).wave_codes("cs101-mid", "t")
+    return {wave: code for _, wave, code in codes}
+
+
+class Link(httpx.AsyncBaseTransport):
+    """The network between master and distributor, which tests can cut or corrupt."""
+
+    def __init__(self, app) -> None:
+        self.inner = httpx.ASGITransport(app=app, client=("192.0.2.10", 443))
+        self.down = False
+        self.corrupt_downloads = False
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("link down", request=request)
+        response = await self.inner.handle_async_request(request)
+        if self.corrupt_downloads and request.url.path.count("/") == 5:
+            body = bytearray(await response.aread())
+            body[len(body) // 2] ^= 1
+            return httpx.Response(
+                response.status_code, headers=response.headers, content=bytes(body)
+            )
+        return response
+
+
+@pytest.fixture
+async def setup(db, settings, tmp_path: Path):
+    codes = await _publish(db, settings)
+    sync_app = create_sync_app(settings)
+    sync_app.state.db = db
+    sync_app.state.distributor_keys = DISTRIBUTOR
+    link = Link(sync_app)
+    master_settings = make_settings(tmp_path, DISTRIBUTOR_URL="http://distributor")
+    await asyncio.to_thread(migrate, master_settings)
+    clock = FakeClock(datetime.now(UTC))
+    runtime = runtime_for(master_settings, clock)
+    client = DistributorClient(runtime, transport=link)
+    yield {
+        "runtime": runtime,
+        "worker": SyncWorker(runtime, client),
+        "link": link,
+        "codes": codes,
+        "clock": clock,
+        "db": db,
+    }
+    await client.close()
+    await runtime.db.close()
+
+
+async def _run_wave(runtime, codes) -> tuple[str, str]:
+    exam = ExamService(runtime)
+    overview = await exam.overview()
+    package_id = overview[0]["package"].package_id
+    await exam.open_wave(package_id, 1, codes[1])
+    await exam.check_in(package_id, "2026001", 1)
+    await exam.start(1)
+    paper = await exam.paper(1)
+    tf = next(q for q in paper["questions"] if q["type"] == "true_false")
+    await exam.save_answer(1, tf["id"], 1, TrueFalseAnswer(value=True).model_dump(mode="json"))
+    await exam.submit(1)
+    return package_id, tf["id"]
+
+
+async def test_full_loop_over_the_network(setup) -> None:
+    runtime, worker = setup["runtime"], setup["worker"]
+    report = await worker.run_once()
+    assert len(report.imported) == 1 and not report.errors
+
+    package_id, _ = await _run_wave(runtime, setup["codes"])
+    paused = await worker.run_once()
+    assert paused.paused  # nothing moves over the link while a wave runs
+
+    exam = ExamService(runtime)
+    await exam.close_wave(package_id, 1)
+    results_id = await exam.seal_wave(package_id, 1)
+    pushed = await worker.run_once()
+    assert pushed.acknowledged == [results_id] and not pushed.errors
+    async with runtime.db.reader() as session:
+        assert (await WaveRepo(session).get(package_id, 1)).state is WaveState.ACKNOWLEDGED
+        item = await OutboxRepo(session).get(results_id)
+    async with setup["db"].sessionmaker() as session:
+        stored = await session.scalar(
+            select(dt.ResultsFile).where(dt.ResultsFile.results_id == results_id)
+        )
+    assert stored.payload["counts"] == {
+        "roster": 2,
+        "checked_in": 1,
+        "submitted": 1,
+        "locked_by_timeout": 0,
+    }
+    # the same file sent again (a retry after a lost reply): same receipt, stored once
+    again = await worker.client.post("/api/v1/sync/results", item.data)
+    assert again.status_code == 200
+    import base64
+
+    assert base64.b64decode(again.json()["receipt"]) == item.receipt
+
+
+async def test_results_wait_in_the_outbox_while_the_link_is_down(setup) -> None:
+    runtime, worker, link = setup["runtime"], setup["worker"], setup["link"]
+    await worker.run_once()
+    package_id, _ = await _run_wave(runtime, setup["codes"])
+    exam = ExamService(runtime)
+    await exam.close_wave(package_id, 1)
+    results_id = await exam.seal_wave(package_id, 1)
+
+    link.down = True
+    failed = await worker.run_once()
+    assert failed.errors and not failed.acknowledged
+    async with runtime.db.reader() as session:
+        item = await OutboxRepo(session).get(results_id)
+        wave = await WaveRepo(session).get(package_id, 1)
+    assert item.attempts == 1 and item.acknowledged_at is None and item.last_error
+    assert wave.state is WaveState.EXPORTED
+    assert (await worker.run_once()).acknowledged == []  # not due yet: backing off
+
+    link.down = False
+    setup["clock"].advance(15)  # past the first backoff (at most 10 s), within the 5 min skew
+    assert (await worker.run_once()).acknowledged == [results_id]
+
+
+async def test_a_corrupted_download_is_rejected(setup) -> None:
+    setup["link"].corrupt_downloads = True
+    report = await setup["worker"].run_once()
+    assert report.imported == [] and "hash differs" in report.rejected[0]

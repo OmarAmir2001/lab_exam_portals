@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Proctor · {{ runtime.lab.lab_id }}</title>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><span class="brand">Lab {{ runtime.lab.lab_id }} · Proctor</span>
+  <span class="account">Master time: <time id="clock">{{ now.strftime("%H:%M:%S") }}</time> UTC</span></header>
+<main id="main">
+  <p id="status" role="status" aria-live="polite" class="status">{% if done %}{{ message(done) }}{% endif %}</p>
+  {% if error %}<p class="alert alert-error" role="alert"><span aria-hidden="true">⚠</span> {{ message(error) }}</p>{% endif %}
+
+  <section class="card" aria-labelledby="sync-h">
+    <h2 id="sync-h">Sync with the distributor</h2>
+    {% if not runtime.settings.sync_enabled %}<p class="muted">No link configured for this lab.</p>{% else %}
+    <p>Last attempt: {{ runtime.sync.last_attempt_at.strftime("%Y-%m-%d %H:%M") if runtime.sync.last_attempt_at else "never" }}
+     · last success: {{ runtime.sync.last_success_at.strftime("%Y-%m-%d %H:%M") if runtime.sync.last_success_at else "never" }}</p>
+    {% if runtime.sync.paused_reason %}<p class="alert alert-warning"><span aria-hidden="true">!</span> Paused: {{ runtime.sync.paused_reason }}.</p>{% endif %}
+    {% if runtime.sync.last_error %}<p class="alert alert-error"><span aria-hidden="true">⚠</span> Last error: {{ runtime.sync.last_error }}</p>{% endif %}
+    <form method="post" action="/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sync now</button></form>
+    {% endif %}
+    {% if rejections %}<details><summary>Recently rejected package files ({{ rejections|length }})</summary>
+      <ul class="plain">{% for r in rejections %}<li>{{ r.at.strftime("%Y-%m-%d %H:%M") }}: {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
+  </section>
+
+  {% include "partials/exams.html" %}
+
+  <section class="card" aria-labelledby="out-h">
+    <h2 id="out-h">Results waiting for a receipt</h2>
+    {% set pending = outbox | selectattr("acknowledged_at", "none") | list %}
+    {% if pending %}
+    <table><thead><tr><th scope="col">Wave</th><th scope="col">Sealed</th><th scope="col" class="num">Attempts</th><th scope="col">Last error</th></tr></thead><tbody>
+    {% for o in pending %}<tr><td>{{ o.wave }}</td><td>{{ o.created_at.strftime("%H:%M") }}</td><td class="num">{{ o.attempts }}</td><td>{{ o.last_error or "" }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="muted">These stay on this machine until the distributor confirms it stored them.</p>
+    {% else %}<p class="empty">Nothing waiting. Every sealed wave has a receipt.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="bk-h">
+    <h2 id="bk-h">Backup</h2>
+    <form method="post" action="/backup"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Back up the database now</button></form>
+  </section>
+
+  <section class="card" aria-labelledby="ev-h">
+    <h2 id="ev-h">Recent events</h2>
+    <ul class="plain">{% for e in events %}<li><time>{{ e.at.strftime("%H:%M:%S") }}</time> {{ e.kind }}{% if e.wave %} (wave {{ e.wave }}){% endif %}</li>{% endfor %}</ul>
+  </section>
+</main>
+</body>
+</html>

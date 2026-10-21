@@ -1,0 +1,19 @@
+    {% set people = w.people %}
+    <p>{{ w.roster|length }} on the roster · {{ people|length }} checked in ·
+       {{ people|selectattr("state", "equalto", "started")|list|length }} writing ·
+       {{ people|selectattr("state", "equalto", "submitted")|list|length }} submitted ·
+       {{ people|selectattr("state", "equalto", "locked_by_timeout")|list|length }} locked by time</p>
+
+    {% if people %}
+    <table>
+      <caption class="visually-hidden">Students in wave {{ w.wave.number }}</caption>
+      <thead><tr><th scope="col" class="num">Seat</th><th scope="col">Student</th><th scope="col">State</th><th scope="col" class="num">Time left</th></tr></thead>
+      <tbody>
+      {% for p in people %}
+        <tr><td class="num">{{ p.seat }}</td><td><span dir="auto">{{ p.name }}</span> <span class="muted">{{ p.student_id }}</span></td>
+        <td>{{ p.state.replace("_", " ") }}</td>
+        <td class="num">{% if p.remaining_s is not none %}{{ "%d:%02d"|format(p.remaining_s // 60, p.remaining_s % 60) }}{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}

@@ -30,6 +30,9 @@ class Signal(StrEnum):
     SYNC_UNAUTHORIZED = "sync_unauthorized"
     SYNC_REPLAYED = "sync_replayed"
     SYNC_RATE_LIMITED = "sync_rate_limited"
+    RESULTS_TOO_LARGE = "results_too_large"
+    RESULTS_REJECTED = "results_rejected"
+    RESULTS_CONFLICT = "results_conflict"  # a different file for a wave already received
     # health
     OK = "ok"
     NOT_READY = "not_ready"

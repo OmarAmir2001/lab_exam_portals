@@ -44,4 +44,5 @@ class AuditAction(StrEnum):
     PACKAGES_BUILT = "packages_built"
     PACKAGES_PUBLISHED = "packages_published"
     PACKAGE_DOWNLOADED = "package_downloaded"
+    RESULTS_RECEIVED = "results_received"
     WAVE_CODES_VIEWED = "wave_codes_viewed"

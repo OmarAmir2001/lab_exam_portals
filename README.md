@@ -8,14 +8,17 @@ connect into a lab.
 ## Layout
 
 ```
-packages/exam_core/   shared models, grading, crypto helpers, file formats (no web/DB code)
+packages/exam_core/   shared models, grading, crypto, package/results formats, timer, draw (no web/DB code)
+apps/distributor/     central server: doctors' pages, banks, recipes, packages, sync API (PostgreSQL)
+apps/master/          lab master: sync worker, waves, check-in, timer, autosave, results, proctor UI (SQLite)
 tools/                exam-tools CLI: keys, private CA, sample data
-tests/                pytest suite
+docker/               throwaway PostgreSQL for tests
+tests/                pytest suite (unit, distributor on real PostgreSQL, master, integration)
 scripts/check.sh      CI-style gate (lockfile, format, lint, tests)
 ```
 
-The distributor (`apps/distributor`), master (`apps/master`) and portal (`apps/portal`) are added
-in later phases.
+Each app has its own README (run, test, deploy offline). The student portal UI
+(`apps/portal`) comes in Phase 4; its API already exists on the master.
 
 ## Develop
 
