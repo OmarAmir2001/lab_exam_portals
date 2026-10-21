@@ -70,7 +70,7 @@
   --font-headline: "Geist Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-body: "Inter Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-label: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", "IBM Plex Sans Arabic", ui-monospace, monospace;
 
   --text-headline-xl: 2rem;
   --text-headline-xl--line-height: 2.5rem;

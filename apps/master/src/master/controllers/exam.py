@@ -47,6 +47,7 @@ from master.models import tables as t
 from master.models.repositories import (
     AnswerRepo,
     EventRepo,
+    ImageRepo,
     OutboxRepo,
     PackageRepo,
     RosterRepo,
@@ -68,6 +69,13 @@ class SaveOutcome:
     signal: Signal
     seq: int
     remaining_ms: int
+
+
+def paper_images(paper: Paper) -> set[str]:
+    """Every picture a paper shows: question images and option images."""
+    found = {q.image for q in paper.questions if q.image}
+    found |= {o.image for q in paper.questions for o in getattr(q, "options", ()) if o.image}
+    return found
 
 
 def _ms(delta: timedelta) -> int:
@@ -420,14 +428,21 @@ class ExamService:
         now = self._now()
         async with self.rt.db.reader() as session:
             row = await SessionRepo(session).latest_at_seat(seat)
-            wave = entry = None
+            wave = entry = package = None
             if row is not None:
                 wave = await WaveRepo(session).get(row.package_id, row.wave)
                 entry = await RosterRepo(session).get(row.package_id, row.student_id)
+                package = await PackageRepo(session).get(row.package_id)
         name = entry.name if entry is not None else None
-        status: dict[str, Any] = {"seat": seat, "server_now": now.isoformat()}
-        if row is None or wave is None:
+        status: dict[str, Any] = {
+            "seat": seat,
+            "pc_address": str(self.rt.lab.seats[seat]),
+            "lab_id": self.rt.lab.lab_id,
+            "server_now": now.isoformat(),
+        }
+        if row is None or wave is None or package is None:
             return {**status, "state": "idle"}
+        meta = self._meta(package)
         state = row.state.value
         remaining = None
         if row.state is SessionState.STARTED:
@@ -438,7 +453,11 @@ class ExamService:
         return {
             **status,
             "state": state,
+            "student_id": row.student_id,
             "student_name": name,
+            "exam_title": meta.exam_title,
+            "subject": meta.subject,
+            "duration_seconds": meta.duration_seconds,
             "wave": row.wave,
             "wave_open": wave.state is WaveState.OPEN,
             "remaining_ms": remaining,
@@ -468,6 +487,13 @@ class ExamService:
                 if deadline <= now:
                     raise SignalError(Signal.WAVE_NOT_OPEN, "the wave's cutoff has passed")
                 paper = draw_paper(pool.entries, meta.recipe, new_seed())
+                await ImageRepo(session).store_many(
+                    {
+                        digest: pool.images[digest]
+                        for digest in paper_images(paper)
+                        if digest in pool.images
+                    }
+                )
                 row.state = SessionState.STARTED
                 row.seed = paper.seed
                 row.paper = paper.model_dump(mode="json")
@@ -504,6 +530,19 @@ class ExamService:
             "deadline": row.deadline.isoformat() if row.deadline else None,
             "server_now": now.isoformat(),
         }
+
+    async def image(self, seat: int, digest: str) -> tuple[str, bytes]:
+        """A picture from this seat's own paper, while the student is writing. Nothing else."""
+        async with self.rt.db.reader() as session:
+            row = await SessionRepo(session).latest_at_seat(seat)
+            if row is None or row.state is not SessionState.STARTED:
+                raise SignalError(Signal.NOT_FOUND)
+            if digest not in paper_images(Paper.model_validate(row.paper)):
+                raise SignalError(Signal.NOT_FOUND)
+            image = await ImageRepo(session).get(digest)
+        if image is None:
+            raise SignalError(Signal.NOT_FOUND)
+        return image.media_type, image.data
 
     async def save_answer(
         self, seat: int, question_id: str, seq: int, raw_answer: Any

@@ -7,6 +7,7 @@ const SOURCES = [
   "apps/distributor/src/distributor/web/templates",
   "apps/master/src/master/web/templates",
   "ui/src",
+  "apps/kiosk/src",
 ];
 const RULES = [
   [/(?<![\w-])(ml|mr|pl|pr|left|right|rounded-[lr]|border-[lr])-(\d|\[|px|auto|full|lg|md|sm|xs|xl)/, "physical direction: use ms/me/ps/pe/start/end"],
@@ -14,6 +15,8 @@ const RULES = [
   [/(bg|text|border)-\[#/, "arbitrary colour: add a token to ui/src/theme.css"],
   [/\son[a-z]+="/, "inline event handler: blocked by the CSP"],
   [/\sstyle="/, "inline style: blocked by the CSP"],
+  [/\sstyle=\{/, "inline style: use a class (progress-N, tokens)"],
+  [/dangerouslySetInnerHTML/, "raw HTML: question text is untrusted"],
   [/https?:\/\/(fonts\.|cdn|unpkg|cdnjs)/, "external asset: the labs are offline"],
 ];
 
@@ -21,7 +24,7 @@ function* files(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) yield* files(path);
-    else if (/\.(html|css|js|tsx?)$/.test(name) && !path.includes("/fonts/")) yield path;
+    else if (/\.(html|css|js|tsx?)$/.test(name) && !/\/fonts\/|\.d\.ts$/.test(path)) yield path;
   }
 }
 

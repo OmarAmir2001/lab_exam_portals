@@ -257,3 +257,16 @@ class OutboxRepo(_Repo):
     async def all(self) -> list[t.OutboxItem]:
         stmt = select(t.OutboxItem).order_by(t.OutboxItem.created_at.desc())
         return list((await self.session.scalars(stmt)).all())
+
+
+class ImageRepo(_Repo):
+    async def store_many(self, images: dict[str, Any]) -> None:
+        """Content-addressed: storing the same picture twice is a no-op."""
+        for digest, image in images.items():
+            stmt = sqlite_insert(t.Image).values(
+                sha256=digest, media_type=image.media_type.value, data=image.data
+            )
+            await self.session.execute(stmt.on_conflict_do_nothing(index_elements=["sha256"]))
+
+    async def get(self, digest: str) -> t.Image | None:
+        return await self.session.get(t.Image, digest)

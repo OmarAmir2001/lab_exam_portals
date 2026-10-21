@@ -192,3 +192,18 @@ class Event(Base):
     wave: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[dict[str, Any]] = mapped_column(JsonText, default=dict)
     __table_args__ = (Index("ix_events_wave", "package_id", "wave"), STRICT)
+
+
+class Image(Base):
+    """Pictures used by students' papers, stored at Start so a restart never loses them."""
+
+    __tablename__ = "images"
+    sha256: Mapped[str] = mapped_column(Text, primary_key=True)
+    media_type: Mapped[str] = mapped_column(Text)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    __table_args__ = (
+        CheckConstraint(
+            "media_type IN ('image/png', 'image/jpeg', 'image/webp')", name="ck_images_type"
+        ),
+        STRICT,
+    )

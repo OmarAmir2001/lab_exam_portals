@@ -217,7 +217,8 @@
   .tf-card {
     @apply flex min-h-14 cursor-pointer items-center justify-center gap-xs rounded-lg border border-border bg-surface-low font-headline text-headline-sm text-on-surface hover:bg-surface-container;
   }
-  .tf-card[aria-checked="true"] {
+  .tf-card[aria-checked="true"],
+  .tf-card:has(input:checked) {
     @apply border-[1.5px] border-accent bg-surface-high text-primary;
   }
   .blank {
@@ -235,7 +236,7 @@
   .word-chip {
     @apply inline-flex items-center gap-xs rounded-sm border border-border bg-surface-lowest px-md py-xs font-mono text-body-md font-semibold text-on-surface shadow-panel;
   }
-  button.word-chip {
+  button.word-chip:enabled {
     @apply cursor-pointer hover:bg-primary-container hover:text-on-primary;
   }
   .word-chip-used {

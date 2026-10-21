@@ -1,6 +1,8 @@
 """Lab master test fixtures: a temp SQLite file, real keys, real sealed packages, a fake clock."""
 
 import asyncio
+import hashlib
+import io
 import os
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
@@ -10,9 +12,10 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from exam_core.enums import QuestionType
+from exam_core.enums import ImageMediaType, QuestionType
 from exam_core.keys import KeyRole, PrivateKeyBundle, generate_key_bundle
 from exam_core.package import (
+    ImageData,
     PackageMeta,
     PackagePool,
     PackageWaveMeta,
@@ -27,6 +30,7 @@ from master.db import open_database
 from master.lab_config import LabConfig
 from master.runtime import Runtime
 from master.settings import Settings
+from PIL import Image as PILImage
 
 from tests.exam_core.factories import mcq, true_false
 
@@ -59,19 +63,33 @@ class FakeClock:
         self.mono_value += seconds
 
 
+def tiny_png() -> bytes:
+    """A 2x2 picture made at test time (no binary fixtures in the repo)."""
+    out = io.BytesIO()
+    PILImage.new("RGB", (2, 2), (20, 80, 160)).save(out, format="PNG")
+    return out.getvalue()
+
+
+PICTURE = tiny_png()
+PICTURE_SHA = hashlib.sha256(PICTURE).hexdigest()
+
+
 def _pool() -> PackagePool:
+    """Every MCQ shows the same picture, so every paper carries one."""
     entries = []
     for n in range(4):
         q = mcq(options=("a", "b", "c"), correct=(0,))
-        entries.append(
-            PoolEntry(rule_index=0, question=q.question.model_copy(update={"id": f"m{n}"}))
-        )
+        question = q.question.model_copy(update={"id": f"m{n}", "image": PICTURE_SHA})
+        entries.append(PoolEntry(rule_index=0, question=question))
     for n in range(3):
         q = true_false()
         entries.append(
             PoolEntry(rule_index=1, question=q.question.model_copy(update={"id": f"t{n}"}))
         )
-    return PackagePool(entries=tuple(entries))
+    return PackagePool(
+        entries=tuple(entries),
+        images={PICTURE_SHA: ImageData(media_type=ImageMediaType.PNG, data=PICTURE)},
+    )
 
 
 RECIPE = Recipe(

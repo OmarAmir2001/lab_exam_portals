@@ -53,3 +53,7 @@ translate
 upload_file
 verified
 warning
+check_box
+check_box_outline_blank
+hourglass_top
+done_all

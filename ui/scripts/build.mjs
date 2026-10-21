@@ -68,6 +68,7 @@ function tailwind(entry, outFile, extra = []) {
 
 const sprite = buildSprite();
 copyFonts(join(ui, "src", "fonts")); // for the kiosk (Vite resolves url() next to fonts.css)
+writeFileSync(join(ui, "src", "icons.svg"), sprite); // the kiosk imports the same sprite
 for (const app of APPS) {
   const out = join(root, app.out);
   copyFonts(join(out, "fonts"));

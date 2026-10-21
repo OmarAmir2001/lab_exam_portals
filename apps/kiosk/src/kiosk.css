@@ -1,0 +1,3 @@
+/* The student kiosk: the shared Momtahan design system (tokens, fonts, components). */
+@import "../../../ui/src/momtahan.css";
+@source "./";

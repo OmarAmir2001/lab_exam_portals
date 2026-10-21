@@ -9,7 +9,7 @@ One process (`lab-master`) runs everything:
 
 | Part | Listens on | Who reaches it |
 |---|---|---|
-| Portal API (`/api/portal/*`) | `MASTER_PORTAL_HOST:PORT` (lab network) | Student PCs. A PC is known only by its address, mapped to a seat in `lab.yaml` |
+| Portal (`/` kiosk + `/api/portal/*`) | `MASTER_PORTAL_HOST:PORT` (lab network) | Student PCs open `http://<master>:<port>/`. A PC is known only by its address, mapped to a seat in `lab.yaml`. The kiosk is built by `npm run build` (see `apps/kiosk/README.md`) |
 | Proctor admin (web) | `MASTER_ADMIN_HOST:PORT` | Only `MASTER_ADMIN_ALLOWED_ADDRESSES` (the proctor station) |
 | Ticker | none | Every 2 s: persists the clock floor, logs clock jumps, locks sessions whose time is up |
 | Sync worker | outbound only | The distributor, over mutual TLS. Paused while a wave runs |
