@@ -1,14 +1,35 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% from "_band.html" import band %}
 {% block title %}Your subjects{% endblock %}
+{% block band %}{{ band("Your subjects", subtitle="Question banks you manage. Open one to upload questions, review uploads and approve recipes.") }}{% endblock %}
 {% block content %}
-<h1>Your subjects</h1>
 {% if subjects %}
-<ul class="cards">
-  {% for s in subjects %}
-  <li class="card"><a href="/subjects/{{ s.code }}"><strong>{{ s.code }}</strong> <span dir="auto">{{ s.title }}</span></a></li>
+<ul class="grid gap-md sm:grid-cols-2 xl:grid-cols-3">
+  {% for s, questions, pending, recipes in subjects %}
+  <li>
+    <a href="/subjects/{{ s.code }}" class="card flex h-full flex-col gap-md hover:border-border-strong hover:shadow-raised">
+      <div class="flex items-start justify-between gap-sm">
+        <div class="flex flex-col gap-xs">
+          <span class="badge badge-info w-fit">{{ s.code }}</span>
+          <span class="section-title" dir="auto">{{ s.title }}</span>
+        </div>
+        {{ icon("menu_book", cls="size-6 text-primary-container") }}
+      </div>
+      <dl class="grid grid-cols-3 gap-sm border-t border-border pt-sm">
+        <div><dt class="eyebrow">Questions</dt><dd class="font-headline text-headline-md tnum">{{ questions }}</dd></div>
+        <div><dt class="eyebrow">To review</dt><dd class="font-headline text-headline-md tnum {{ 'text-warn' if pending else '' }}">{{ pending }}</dd></div>
+        <div><dt class="eyebrow">Recipes</dt><dd class="font-headline text-headline-md tnum">{{ recipes }}</dd></div>
+      </dl>
+      <span class="mt-auto flex items-center gap-xs font-label text-label-md text-secondary">Open question bank{{ icon("arrow_forward", cls="icon-directional") }}</span>
+    </a>
+  </li>
   {% endfor %}
 </ul>
 {% else %}
-<p class="empty">No subjects are assigned to you yet. Ask the exam coordinator to add you to your subjects.</p>
+<section class="card flex flex-col items-start gap-sm">
+  <span class="section-title">No subjects yet</span>
+  <p class="text-body-md text-on-surface-variant">No subjects are assigned to you. Ask the exam coordinator to add you to your subjects.</p>
+</section>
 {% endif %}
 {% endblock %}

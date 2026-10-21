@@ -1,0 +1,11 @@
+{
+  "name": "momtahan",
+  "private": true,
+  "description": "Momtahan front-end build: design system (Tailwind 4) for the server-rendered pages, and the student kiosk.",
+  "workspaces": ["ui"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "check": "npm run check --workspaces --if-present"
+  }
+}

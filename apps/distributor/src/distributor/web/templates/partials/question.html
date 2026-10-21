@@ -1,23 +1,42 @@
-<article class="question card" dir="{{ q.dir.value }}" lang="{% if q.dir.value == 'rtl' %}ar{% else %}en{% endif %}">
-  <header class="question-meta" dir="ltr">
-    <span>{{ type_label(q.type.value) }}</span> · <span>chapter {{ q.chapter }}</span> · <span>{{ q.difficulty.value }}</span> · <span>{{ q.points }} pt</span>
-    {% if source %}<span class="muted"> · {{ source }}{% if edits %} (edits {{ edits }}){% endif %}</span>{% endif %}
+{# A question exactly as the kiosk shows it (read-only). Context: q, number, source, edits, key. #}
+{% from "_ui.html" import icon with context %}
+<article class="card flex flex-col gap-md" aria-label="Question {{ number }}">
+  <header class="-mx-md -mt-md flex flex-wrap items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm">
+    <div class="flex items-center gap-sm">
+      <span class="rounded-sm bg-primary-container px-sm py-0.5 font-headline text-headline-sm text-on-primary tnum">Question {{ "%02d"|format(number) }}</span>
+      <span class="font-headline text-headline-sm text-on-surface">{{ type_label(q.type.value) }}</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-xs">
+      <span class="badge badge-neutral">Chapter {{ q.chapter }}</span>
+      <span class="badge badge-neutral">{{ q.difficulty.value }}</span>
+      <span class="badge badge-info">{{ q.points }} pt{{ "s" if q.points != 1 else "" }}</span>
+    </div>
   </header>
-  {% if q.type.value == "word_bank" %}
-    <p class="question-text">{% for kind, value in word_bank_segments(q.text) %}{% if kind == "blank" %}<span class="blank" aria-label="blank {{ value }}">[{{ value }}]</span>{% else %}{{ value }}{% endif %}{% endfor %}</p>
-  {% else %}
-    <p class="question-text">{{ q.text }}</p>
-  {% endif %}
-  {% if q.image %}<img class="question-image" src="/subjects/{{ q.subject }}/images/{{ q.image }}" alt="Picture for this question" loading="lazy">{% endif %}
-  {% if q.type.value == "mcq" %}
-    <ul class="options">
-      {% for o in q.options %}<li><span class="option-box" aria-hidden="true">{% if q.selection.value == "multiple" %}☐{% else %}○{% endif %}</span> {{ o.text }}</li>{% endfor %}
-    </ul>
-    {% if q.selection.value == "multiple" %}<p class="muted" dir="ltr">Students may tick several ({{ q.scoring.value }}).</p>{% endif %}
-  {% elif q.type.value == "true_false" %}
-    <ul class="options"><li><span class="option-box" aria-hidden="true">○</span> True</li><li><span class="option-box" aria-hidden="true">○</span> False</li></ul>
-  {% elif q.type.value == "word_bank" %}
-    <p class="muted" dir="ltr">Word bank{% if q.allow_reuse %} (words may be reused){% endif %}:</p>
-    <ul class="chips">{% for w in q.bank %}<li>{{ w.text }}</li>{% endfor %}</ul>
+  <div dir="{{ q.dir.value }}" lang="{{ 'ar' if q.dir.value == 'rtl' else 'en' }}" class="flex flex-col gap-md">
+    {% if q.type.value == "word_bank" %}
+      <p class="rounded-lg bg-surface-low p-md text-body-lg leading-loose text-on-surface">{% for kind, value in word_bank_segments(q.text) %}{% if kind == "blank" %}<span class="blank blank-empty" aria-label="blank {{ value }}"><span class="text-label-sm text-outline">[{{ value }}]</span></span>{% else %}{{ value }}{% endif %}{% endfor %}</p>
+    {% else %}
+      <p class="text-body-lg whitespace-pre-wrap text-on-surface">{{ q.text }}</p>
+    {% endif %}
+    {% if q.image %}<img class="max-h-80 w-auto max-w-full rounded-lg border border-border bg-surface-lowest object-contain" src="/subjects/{{ q.subject }}/images/{{ q.image }}" alt="Picture for question {{ number }}" loading="lazy">{% endif %}
+    {% if q.type.value == "mcq" %}
+      <ul class="flex flex-col gap-xs">
+        {% for o in q.options %}<li class="option-card" aria-disabled="true"><span class="flex size-6 shrink-0 items-center justify-center rounded-sm border border-border-strong font-mono text-label-md">{{ "ABCDEF"[loop.index0] }}</span><span>{{ o.text }}</span></li>{% endfor %}
+      </ul>
+      {% if q.selection.value == "multiple" %}<p class="help" dir="ltr">Students may choose several options · scoring: {{ q.scoring.value.replace("_", " ") }}</p>{% endif %}
+    {% elif q.type.value == "true_false" %}
+      <div class="grid grid-cols-2 gap-sm"><span class="tf-card">{{ icon("radio_button_unchecked") }}TRUE</span><span class="tf-card">{{ icon("radio_button_unchecked") }}FALSE</span></div>
+    {% elif q.type.value == "word_bank" %}
+      <div class="flex flex-col gap-xs">
+        <span class="flex items-center gap-xs font-headline text-headline-sm" dir="ltr">{{ icon("token", cls="text-primary-container") }}Word bank{% if q.allow_reuse %}<span class="badge badge-neutral">words may be reused</span>{% endif %}</span>
+        <div class="flex flex-wrap gap-sm rounded-lg bg-surface-container p-md">{% for w in q.bank %}<span class="word-chip">{{ w.text }}</span>{% endfor %}</div>
+      </div>
+    {% endif %}
+  </div>
+  {% if key or source %}
+  <footer class="flex flex-wrap items-center justify-between gap-sm border-t border-border pt-sm font-label text-label-md text-on-surface-variant">
+    {% if key %}<span class="flex items-center gap-xs text-ok-strong" dir="auto">{{ icon("key") }}Answer key (not shown to students): <span class="font-mono">{{ key }}</span></span>{% endif %}
+    {% if source %}<span class="font-mono">{{ source }}{% if edits %} · edits {{ edits }}{% endif %}</span>{% endif %}
+  </footer>
   {% endif %}
 </article>

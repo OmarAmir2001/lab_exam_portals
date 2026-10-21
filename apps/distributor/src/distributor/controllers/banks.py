@@ -62,6 +62,26 @@ class PreviewItem:
     row: int
     question: Any  # a PublicQuestion, shown exactly as students would get it
     edits_id: str | None
+    key_summary: str  # shown to the doctor only, never to students
+
+
+OPTION_LETTERS = "ABCDEF"
+
+
+def key_summary(authored: AuthoredQuestion) -> str:
+    """The correct answer in words, for the doctor's review of their own upload."""
+    question, key = authored.question, authored.key
+    if question.type is QuestionType.MCQ:
+        letters = [
+            OPTION_LETTERS[i]
+            for i, o in enumerate(question.options)
+            if o.id in key.correct_option_ids
+        ]
+        return "Correct: " + ", ".join(letters)
+    if question.type is QuestionType.TRUE_FALSE:
+        return "Correct: " + ("True" if key.correct else "False")
+    words = {w.id: w.text for w in question.bank}
+    return "  ·  ".join(f"[{n}] {words[w]}" for n, w in sorted(key.blanks.items()))
 
 
 @dataclass(frozen=True)
@@ -210,7 +230,11 @@ class BankController:
                 image=image,
                 new_id=lambda: f"p{next(counter):05d}",
             )
-            items.append(PreviewItem(entry["sheet"], entry["row"], authored.question, draft.id))
+            items.append(
+                PreviewItem(
+                    entry["sheet"], entry["row"], authored.question, draft.id, key_summary(authored)
+                )
+            )
         return items
 
     async def recent_uploads(self, subject: t.Subject) -> list[t.Upload]:

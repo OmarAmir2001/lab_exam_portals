@@ -1,14 +1,17 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, code_badge with context %}
+{% from "_band.html" import band %}
 {% block title %}Bank · {{ subject.code }}{% endblock %}
+{% block band %}{{ band("Questions in the bank", crumbs=[("Question banks", "/subjects"), (subject.code, "/subjects/" ~ subject.code)], subtitle="The current version of every approved question. Edit them by downloading the bank as a template.") }}{% endblock %}
 {% block content %}
-<nav aria-label="Breadcrumb" class="crumbs"><a href="/subjects">Subjects</a> / <a href="/subjects/{{ subject.code }}">{{ subject.code }}</a> / Questions</nav>
-<h1>Questions in the bank</h1>
 {% if questions %}
+<div class="grid gap-md xl:grid-cols-2">
   {% for row, q in questions %}
-    {% with source = row.id ~ " v" ~ row.version, edits = None %}{% include "partials/question.html" %}{% endwith %}
+    {% with number = loop.index + offset, source = row.id ~ " · version " ~ row.version, edits = None, key = None %}{% include "partials/question.html" %}{% endwith %}
   {% endfor %}
-  {% if next_after %}<p><a href="?after={{ next_after }}">Next page</a></p>{% endif %}
+</div>
+{% if next_after %}<div class="mt-lg flex justify-center"><a class="btn btn-secondary" href="?after={{ next_after }}&offset={{ offset + questions|length }}">Next page{{ icon("arrow_forward", cls="icon-directional") }}</a></div>{% endif %}
 {% else %}
-  <p class="empty">No questions yet.</p>
+<section class="card"><p class="text-body-md text-on-surface-variant">No approved questions yet.</p></section>
 {% endif %}
 {% endblock %}

@@ -38,7 +38,7 @@ async def test_recipe_save_check_approve_lock(db, settings) -> None:
     assert saved.status_code == 303
     recipe_id = RECIPE_ID.search(saved.headers["location"])[1]
     page = await doctor.client.get(saved.headers["location"])
-    assert "Recipe saved" in page.text and "Matching questions" in page.text
+    assert "Recipe saved" in page.text and "Check against the current bank" in page.text
 
     check = await doctor.client.post(
         "/subjects/CS101/recipes/check",

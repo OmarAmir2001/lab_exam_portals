@@ -140,6 +140,31 @@ class SubjectRepo(_Repo):
         )
         return list((await self.session.scalars(stmt)).all())
 
+    async def summaries(self, user_id: uuid.UUID) -> list[tuple[t.Subject, int, int, int]]:
+        """Each owned subject with: current questions, pending uploads, approved recipes."""
+        questions = (
+            select(func.count())
+            .where(t.Question.subject_id == t.Subject.id, t.Question.is_current)
+            .scalar_subquery()
+        )
+        pending = (
+            select(func.count())
+            .where(t.Upload.subject_id == t.Subject.id, t.Upload.status == UploadStatus.PENDING)
+            .scalar_subquery()
+        )
+        recipes = (
+            select(func.count())
+            .where(t.Recipe.subject_id == t.Subject.id, t.Recipe.status == RecipeStatus.APPROVED)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(t.Subject, questions, pending, recipes)
+            .join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id)
+            .where(t.SubjectOwner.user_id == user_id)
+            .order_by(t.Subject.code)
+        )
+        return [(r[0], r[1], r[2], r[3]) for r in (await self.session.execute(stmt)).all()]
+
     async def add_owner(self, subject_id: uuid.UUID, user_id: uuid.UUID) -> None:
         await self.session.execute(
             pg_insert(t.SubjectOwner)

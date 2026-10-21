@@ -1,0 +1,138 @@
+/*
+ * Momtahan design tokens: the single source of truth for every screen (doctors' pages, admin
+ * console, proctor screen, student kiosk). Values come from the owner's Stitch design
+ * (notes/stitch_ui_design_interface/DESIGN.md). Change a value here, never in a template.
+ *
+ * The colour namespace is reset first, so off-design colours do not exist as classes.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Surfaces (tonal layers, light institutional mode) */
+  --color-surface: #faf8ff;
+  --color-surface-dim: #d2d9f4;
+  --color-surface-lowest: #ffffff;
+  --color-surface-low: #f2f3ff;
+  --color-surface-container: #eaedff;
+  --color-surface-high: #e2e7ff;
+  --color-surface-highest: #dae2fd;
+  --color-canvas: #f8fafc;
+
+  /* Ink */
+  --color-on-surface: #131b2e;
+  --color-on-surface-variant: #444653;
+  --color-ink: #0f172a;
+  --color-ink-muted: #334155;
+  --color-ink-subtle: #64748b;
+  --color-outline: #757684;
+  --color-outline-variant: #c4c5d5;
+  --color-border: #cbd5e1;
+  --color-border-strong: #94a3b8;
+  --color-inverse-surface: #283044;
+  --color-inverse-on-surface: #eef0ff;
+
+  /* Brand */
+  --color-primary: #00288e;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #1e40af;
+  --color-primary-hover: #1e3a8a;
+  --color-on-primary-container: #a8b8ff;
+  --color-primary-fixed: #dde1ff;
+  --color-on-primary-fixed: #001453;
+  --color-secondary: #0051d5;
+  --color-accent: #2563eb;
+  --color-secondary-fixed: #dbe1ff;
+  --color-on-secondary-fixed: #00174b;
+  --color-selected: #eff6ff;
+  --color-tertiary-fixed: #cce5ff;
+  --color-on-tertiary-fixed: #001d31;
+
+  /* Status: every one is paired with an icon or a label on screen, never colour alone */
+  --color-ok: #047857;
+  --color-ok-strong: #065f46;
+  --color-ok-bg: #ecfdf5;
+  --color-ok-border: #a7f3d0;
+  --color-warn: #b45309;
+  --color-warn-bg: #fffbeb;
+  --color-warn-border: #fde68a;
+  --color-danger: #be123c;
+  --color-danger-strong: #9f1239;
+  --color-danger-bg: #fff1f2;
+  --color-danger-border: #fecdd3;
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  /* Type: Latin faces first, IBM Plex Sans Arabic for Arabic script (same metrics family) */
+  --font-headline: "Geist Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-body: "Inter Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-label: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --text-headline-xl: 2rem;
+  --text-headline-xl--line-height: 2.5rem;
+  --text-headline-xl--letter-spacing: -0.02em;
+  --text-headline-xl--font-weight: 700;
+  --text-headline-lg: 1.5rem;
+  --text-headline-lg--line-height: 2rem;
+  --text-headline-lg--letter-spacing: -0.015em;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-md: 1.25rem;
+  --text-headline-md--line-height: 1.75rem;
+  --text-headline-md--letter-spacing: -0.01em;
+  --text-headline-md--font-weight: 600;
+  --text-headline-sm: 1rem;
+  --text-headline-sm--line-height: 1.5rem;
+  --text-headline-sm--font-weight: 600;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.75rem;
+  --text-body-lg--letter-spacing: -0.005em;
+  --text-body-md: 0.9375rem;
+  --text-body-md--line-height: 1.375rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.125rem;
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.25rem;
+  --text-label-lg--letter-spacing: 0.01em;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 0.75rem;
+  --text-label-md--line-height: 1rem;
+  --text-label-md--letter-spacing: 0.02em;
+  --text-label-md--font-weight: 500;
+  --text-label-sm: 0.6875rem;
+  --text-label-sm--line-height: 0.875rem;
+  --text-label-sm--letter-spacing: 0.04em;
+  --text-label-sm--font-weight: 600;
+  --text-timer: 1.75rem;
+  --text-timer--line-height: 2rem;
+  --text-timer--letter-spacing: 0.05em;
+  --text-timer--font-weight: 700;
+  --text-code: 0.8125rem;
+  --text-code--line-height: 1.25rem;
+  --text-code--font-weight: 500;
+
+  /* Shape: soft-chiseled. Inputs and buttons 4px, cards 8px, pills only for live status */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+
+  /* Spacing names from the design */
+  --spacing-gutter: 1rem;
+  --spacing-gutter-dense: 0.5rem;
+  --spacing-margin: 1.5rem;
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 0.75rem;
+  --spacing-lg: 1.25rem;
+  --spacing-xl: 2rem;
+
+  /* Depth: borders first; one low-diffusion shadow for raised layers */
+  --shadow-panel: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-raised: 0 2px 4px -1px rgb(15 23 42 / 0.08);
+  --shadow-bar: 0 1px 8px rgb(0 0 0 / 0.04);
+}

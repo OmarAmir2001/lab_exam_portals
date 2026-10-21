@@ -1,0 +1,5 @@
+/* The Momtahan design system: Tailwind 4 + tokens + fonts + components. */
+@import "tailwindcss";
+@import "./theme.css";
+@import "./fonts.css";
+@import "./components.css";

@@ -30,3 +30,9 @@ var/
 *.db-wal
 *.db-shm
 *.sqlite3
+
+# Front-end build outputs (rebuilt by `npm run build`; never hand-edited, never committed)
+node_modules/
+apps/*/src/*/web/static/build/
+apps/master/src/master/web/kiosk/
+ui/src/fonts/

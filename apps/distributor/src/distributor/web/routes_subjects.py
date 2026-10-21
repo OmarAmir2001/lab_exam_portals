@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from exam_core.enums import IssueSeverity, QuestionType
+from exam_core.enums import Difficulty, IssueSeverity, QuestionType
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +44,27 @@ async def read_limited(file: UploadFile, max_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
+def bank_matrix(
+    stats: list[tuple[str, int, str, int]], chapters: list[int]
+) -> list[dict[str, object]]:
+    """Pivot (type, chapter, difficulty, count) rows into one row per type for the bank table."""
+    rows: dict[str, dict[str, object]] = {}
+    for qtype, chapter, difficulty, count in stats:
+        row = rows.setdefault(
+            qtype,
+            {
+                "type": qtype,
+                "chapters": dict.fromkeys(chapters, 0),
+                "total": 0,
+                "difficulty": {d.value: 0 for d in Difficulty},
+            },
+        )
+        row["chapters"][chapter] = row["chapters"].get(chapter, 0) + count  # type: ignore[index]
+        row["difficulty"][difficulty] += count  # type: ignore[index]
+        row["total"] += count  # type: ignore[operator]
+    return [rows[t.value] for t in QuestionType if t.value in rows]
+
+
 def _xlsx(data: bytes, filename: str) -> Response:
     return Response(
         data,
@@ -58,10 +79,12 @@ async def subjects(
     signed_in: SignedIn = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    rows = await SubjectRepo(session).list_owned(signed_in.user.id)
+    rows = await SubjectRepo(session).summaries(signed_in.user.id)
     await end_read(session)
     return templates.TemplateResponse(
-        request, "subjects.html", {"user": signed_in.user, "subjects": rows}
+        request,
+        "subjects.html",
+        {"user": signed_in.user, "subjects": rows, "section": "subjects"},
     )
 
 
@@ -81,7 +104,7 @@ async def subject_home(
         {
             "user": signed_in.user,
             "subject": subject,
-            "stats": await banks.bank_stats(subject),
+            "matrix": bank_matrix(await banks.bank_stats(subject), subject.chapters),
             "uploads": await banks.recent_uploads(subject),
             "recipes": await RecipeController(session, settings).list(subject),
             "types": list(QuestionType),
@@ -207,6 +230,7 @@ async def discard_upload(
 async def bank(
     request: Request,
     after: str = Query("", max_length=64),
+    offset: int = Query(0, ge=0, le=100_000),
     subject: t.Subject = Depends(owned_subject),
     signed_in: SignedIn = Depends(current_user),
     session: AsyncSession = Depends(get_session),
@@ -222,6 +246,7 @@ async def bank(
             "subject": subject,
             "questions": [(r, public_question(r)) for r in page],
             "next_after": page[-1].id if more and page else None,
+            "offset": offset,
         },
     )
 

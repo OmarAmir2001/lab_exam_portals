@@ -257,7 +257,7 @@ def _quote(value: str) -> str:
 def _mistakes_file() -> bytes:
     """A CS101 upload with five planted mistakes, left pending so the report page has content."""
     bank = [
-        q for q in generate_sample_bank(seed=99, per_chapter=3) if q.question.subject == "CS101"
+        q for q in generate_sample_bank(seed=99, per_chapter=6) if q.question.subject == "CS101"
     ]
     data = build_template(
         "CS101", list(QuestionType), CHAPTERS, [(q, None) for q in bank], include_ids=False
