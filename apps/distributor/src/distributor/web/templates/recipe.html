@@ -15,7 +15,7 @@
     <form method="post" action="/subjects/{{ subject.code }}/recipes" class="flex flex-col gap-md" id="recipe-form">
       {{ csrf() }}
       {% if recipe_id %}<input type="hidden" name="recipe_id" value="{{ recipe_id }}">{% endif %}
-      <div class="field max-w-md">
+      <div class="field max-w-form">
         <label class="label" for="name">Recipe name</label>
         <input class="input" id="name" name="name" required maxlength="200" value="{{ name or '' }}" dir="auto" {% if locked %}readonly{% endif %}>
       </div>

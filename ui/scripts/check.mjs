@@ -16,6 +16,7 @@ const RULES = [
   [/\son[a-z]+="/, "inline event handler: blocked by the CSP"],
   [/\sstyle="/, "inline style: blocked by the CSP"],
   [/\sstyle=\{/, "inline style: use a class (progress-N, tokens)"],
+  [/(?<![\w-])(max-w|min-w|w|h|size)-(xs|sm|md|lg|xl)(?![\w-])/, "width clashes with the spacing tokens: use max-w-panel/max-w-form or a size"],
   [/dangerouslySetInnerHTML/, "raw HTML: question text is untrusted"],
   [/https?:\/\/(fonts\.|cdn|unpkg|cdnjs)/, "external asset: the labs are offline"],
 ];

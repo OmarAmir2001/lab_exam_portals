@@ -131,6 +131,12 @@
   --spacing-lg: 1.25rem;
   --spacing-xl: 2rem;
 
+  /* Content widths, named apart from the spacing scale: in Tailwind 4 a width utility named
+     like a spacing token (xs to xl) resolves to that spacing value, e.g. 2rem. The ui check
+     rejects those names; use panel / form. */
+  --container-panel: 36rem;
+  --container-form: 28rem;
+
   /* Depth: borders first; one low-diffusion shadow for raised layers */
   --shadow-panel: 0 1px 2px 0 rgb(15 23 42 / 0.04);
   --shadow-raised: 0 2px 4px -1px rgb(15 23 42 / 0.08);

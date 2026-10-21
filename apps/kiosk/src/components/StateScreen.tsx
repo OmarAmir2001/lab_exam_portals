@@ -34,7 +34,7 @@ export function StateScreen({
     <main className="flex flex-1 items-center justify-center px-gutter py-xl">
       <section
         aria-labelledby="screen-title"
-        className="card flex w-full max-w-xl flex-col gap-lg p-xl"
+        className="card flex w-full max-w-panel flex-col gap-lg p-xl"
       >
         <div className="flex items-start justify-between gap-md">
           <span className={`flex size-14 items-center justify-center rounded-full ${TONES[tone]}`}>
