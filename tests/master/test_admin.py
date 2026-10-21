@@ -34,9 +34,22 @@ async def test_forms_need_the_csrf_token_and_same_origin(env) -> None:
         "/backup", data={"csrf_token": token}, headers={"origin": "http://evil.example"}
     )
     assert cross.status_code == 403
+    opaque = await client.post("/backup", data={"csrf_token": token}, headers={"origin": "null"})
+    assert opaque.status_code == 403
     ok = await client.post("/backup", data={"csrf_token": token})
     assert ok.status_code == 303 and "done=ok" in ok.headers["location"]
+    browser = await client.post(
+        "/backup", data={"csrf_token": token}, headers={"origin": "http://master"}
+    )
+    assert browser.status_code == 303 and "done=ok" in browser.headers["location"]
     assert list(env.settings.backup_dir.glob("master-*.db"))
+
+
+async def test_pages_let_browsers_send_their_real_origin(env) -> None:
+    """With "no-referrer", Chromium posts forms with "Origin: null" and every proctor form
+    failed with 403 in a real browser (owner report). "same-origin" keeps the real Origin."""
+    _, _, page = await _admin(env)
+    assert page.headers["referrer-policy"] == "same-origin"
 
 
 async def test_open_wave_and_check_in_from_the_dashboard(env) -> None:

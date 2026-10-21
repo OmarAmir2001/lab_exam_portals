@@ -22,7 +22,9 @@ class SecurityHeaders(BaseHTTPMiddleware):
         response.headers["X-Request-ID"] = request.state.request_id
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        # same-origin, not no-referrer: with no-referrer Chromium sends "Origin: null" on form
+        # posts, and the admin port's same-origin check (rightly) refuses those.
+        response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers.setdefault("Cache-Control", "no-store")
         return response
