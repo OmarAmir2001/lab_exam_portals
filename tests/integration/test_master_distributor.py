@@ -183,3 +183,22 @@ async def test_a_corrupted_download_is_rejected(setup) -> None:
     setup["link"].corrupt_downloads = True
     report = await setup["worker"].run_once()
     assert report.imported == [] and "hash differs" in report.rejected[0]
+
+
+async def test_a_refused_lab_gets_an_actionable_error(setup) -> None:
+    """The demo trap: the lab's keys change while its master is still running."""
+    async with setup["db"].sessionmaker() as session:
+        await LabController(session).revoke("lab-2305", "test")
+    report = await setup["worker"].run_once()
+    assert report.errors == [report.errors[0]]
+    message = report.errors[0]
+    assert "401 sync_unauthorized" in message and "restart it" in message
+    assert setup["runtime"].sync.last_error == message
+
+
+async def test_link_down_message_is_plain(setup) -> None:
+    setup["link"].down = True
+    report = await setup["worker"].run_once()
+    assert report.errors == [
+        "pull: cannot reach the distributor: is it running, and is the link up?"
+    ]

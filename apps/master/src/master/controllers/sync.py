@@ -38,6 +38,35 @@ class SyncUnavailable(RuntimeError):
     pass
 
 
+_HINTS = {
+    401: "the distributor does not accept this lab's signature or certificate: the lab was "
+    "re-enrolled or revoked (in the demo: rebuilt while this master was running; restart it), "
+    "or the clocks are more than 5 minutes apart",
+    404: "not found at the distributor",
+    413: "the file is larger than the distributor accepts",
+    429: "too many requests; it will retry",
+}
+
+
+def describe_failure(exc: Exception) -> str:
+    """A sentence a proctor can act on: what failed, the distributor's code, and why."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        try:
+            signal = exc.response.json().get("signal", "")
+        except ValueError:
+            signal = ""
+        hint = _HINTS.get(status, "the distributor had an internal error" if status >= 500 else "")
+        return f"distributor answered {status} {signal}".strip() + (f": {hint}" if hint else "")
+    if isinstance(exc, httpx.ConnectError):
+        if "CERTIFICATE" in str(exc).upper() or "SSL" in str(exc).upper():
+            return "secure connection refused: certificate not trusted, revoked or for another CA"
+        return "cannot reach the distributor: is it running, and is the link up?"
+    if isinstance(exc, httpx.TimeoutException):
+        return "the distributor did not answer in time"
+    return f"{type(exc).__name__}: {exc}"[:300]
+
+
 @dataclass
 class SyncReport:
     paused: bool = False
@@ -112,7 +141,8 @@ class SyncWorker:
         try:
             await self._pull(report)
         except httpx.HTTPError as exc:
-            report.errors.append(f"pull: {type(exc).__name__}")
+            report.errors.append(f"pull: {describe_failure(exc)}")
+            logger.warning("sync.pull_failed: %s", describe_failure(exc))
         await self._push(report)
         self.rt.sync.last_error = "; ".join(report.errors) or None
         if not report.errors:
@@ -160,12 +190,14 @@ class SyncWorker:
             try:
                 response = await self.client.post(RESULTS_PATH, item.data)
                 if response.status_code != httpx.codes.OK:
-                    error = f"distributor answered {response.status_code}"
+                    error = describe_failure(
+                        httpx.HTTPStatusError("", request=response.request, response=response)
+                    )
                 else:
                     receipt = base64.b64decode(response.json()["receipt"], validate=True)
                     verify_receipt(receipt, item.data, distributor_key=self.rt.distributor_key)
             except (httpx.HTTPError, KeyError, ValueError, ReceiptRejected) as exc:
-                error, receipt = f"{type(exc).__name__}: {exc}"[:300], None
+                error, receipt = describe_failure(exc), None
             await self._record_attempt(item.results_id, receipt, error, cap)
             if error:
                 report.errors.append(f"results {item.results_id[:8]}: {error}")

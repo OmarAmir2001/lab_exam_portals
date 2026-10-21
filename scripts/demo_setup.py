@@ -86,6 +86,22 @@ STUDENTS = {  # synthetic names only
 }
 
 
+def _running_apps() -> list[int]:
+    """Demo ports something is listening on. Rebuilding under running apps leaves them holding
+    the old keys and CA, and every sync then fails with 401 or a TLS error."""
+    ports = [WEB_PORT, SYNC_PORT] + [
+        p for lab in LABS.values() for p in (lab["portal"], lab["admin"])
+    ]
+    busy = []
+    for port in ports:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.3):
+                busy.append(port)
+        except OSError:
+            continue
+    return busy
+
+
 def _reachable() -> bool:
     try:
         with socket.create_connection(("127.0.0.1", 55433), timeout=1):
@@ -485,6 +501,14 @@ def main() -> int:
         print(
             "The demo database is not running. Start it with:\n"
             "  docker compose -f docker/compose.dev.yml up -d --wait",
+            file=sys.stderr,
+        )
+        return 2
+    busy = _running_apps()
+    if busy:
+        print(
+            f"Stop the demo apps first (Ctrl+C in their terminals): something is listening on "
+            f"{', '.join(map(str, busy))}. Running apps would keep the old keys and certificates.",
             file=sys.stderr,
         )
         return 2

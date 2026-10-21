@@ -148,7 +148,12 @@ def create_sync_app(settings: Settings) -> FastAPI:
     @app.exception_handler(SignalError)
     async def _signal(request: Request, exc: SignalError) -> Response:
         if exc.signal in (Signal.SYNC_UNAUTHORIZED, Signal.SYNC_REPLAYED):
-            logger.warning("sync.refused", extra={"signal": exc.signal.value, "why": exc.detail})
+            logger.warning(
+                "sync.refused: %s (%s) from %s",
+                exc.signal.value,
+                exc.detail or "no detail",
+                request.client.host if request.client else "?",
+            )
         return JSONResponse(
             {"signal": exc.signal.value},
             status_code=_STATUS_FOR.get(exc.signal, status.HTTP_400_BAD_REQUEST),
