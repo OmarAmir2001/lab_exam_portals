@@ -4,11 +4,18 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from distributor.controllers.admin import AdminController, AdminError
 from distributor.controllers.auth import AuthController, SignedIn
 from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
-from distributor.web.deps import get_passwords, get_session, get_settings, require_csrf
+from distributor.web.deps import (
+    current_user,
+    get_passwords,
+    get_session,
+    get_settings,
+    require_csrf,
+)
 from distributor.web.templating import safe_next, templates
 
 router = APIRouter(tags=["Sign-in"])
@@ -76,3 +83,39 @@ async def logout(
     response = RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
     response.delete_cookie(settings.SESSION_COOKIE_NAME, path="/")
     return response
+
+
+@router.get("/account/password")
+async def password_page(request: Request, signed_in: SignedIn = Depends(current_user)) -> Response:
+    return templates.TemplateResponse(
+        request, "account_password.html", {"user": signed_in.user, "section": "account"}
+    )
+
+
+@router.post("/account/password")
+async def change_password(
+    request: Request,
+    current: str = Form(max_length=PASSWORD_MAX),
+    new: str = Form(max_length=PASSWORD_MAX),
+    repeat: str = Form(max_length=PASSWORD_MAX),
+    signed_in: SignedIn = Depends(require_csrf),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    passwords: Passwords = Depends(get_passwords),
+) -> Response:
+    error = None
+    if new != repeat:
+        error = "the two new passwords are different"
+    else:
+        try:
+            await AdminController(session, settings, passwords).change_own_password(
+                signed_in.user, current, new
+            )
+        except AdminError as exc:
+            error = str(exc)
+    return templates.TemplateResponse(
+        request,
+        "account_password.html",
+        {"user": signed_in.user, "section": "account", "error": error, "changed": error is None},
+        status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
+    )

@@ -46,6 +46,7 @@ from distributor.models.repositories import (
 from distributor.settings import Settings
 
 STUDENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+EXAM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ROSTER_COLUMNS = ("student_id", "name", "wave")
 MAX_ROSTER_ROWS = 2000
 NAME_MAX_CHARS = 200
@@ -197,7 +198,14 @@ class ExamController:
         valid_from: datetime,
         valid_until: datetime,
         lab_ids: Sequence[str],
+        actor: str = "cli",
     ) -> None:
+        if not EXAM_ID_RE.fullmatch(exam_id):
+            raise ExamError(["exam IDs are letters, digits, '-' or '_' (e.g. cs101-midterm)"])
+        if not lab_ids:
+            raise ExamError(["choose at least one lab"])
+        if valid_until <= valid_from:
+            raise ExamError(["the end of the window must be after its start"])
         async with self.session.begin():
             subject = await SubjectRepo(self.session).by_code(subject_code)
             if subject is None:
@@ -222,6 +230,14 @@ class ExamController:
                 if await LabRepo(self.session).get(lab_id) is None:
                     raise ExamError([f"no lab {lab_id!r}"])
                 await exams.add_lab(exam_id, lab_id)
+            await AuditRepo(self.session).record(
+                actor,
+                AuditAction.EXAM_CREATED,
+                exam_id=exam_id,
+                subject=subject_code,
+                recipe=recipe_name,
+                labs=list(lab_ids),
+            )
 
     async def import_roster(self, exam_id: str, lab_id: str, xlsx: bytes, actor: str) -> int:
         rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.IMPORT_XLSX_MAX_BYTES)

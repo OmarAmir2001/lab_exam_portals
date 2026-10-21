@@ -3,6 +3,7 @@
 import ipaddress
 from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from exam_core.limits import ImportLimits
 from exam_core.wavecode import KdfParams
@@ -40,6 +41,7 @@ class Settings(DatabaseSettings):
             for n in ("127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
         ]
     )
+    TIMEZONE: str = "Africa/Cairo"  # how the institute reads and types exam times
     SESSION_COOKIE_NAME: str = "exam_session"
     SESSION_COOKIE_SECURE: bool = True
     SESSION_TTL_MINUTES: int = Field(480, gt=0)
@@ -82,6 +84,16 @@ class Settings(DatabaseSettings):
         if value is not None and not value.is_absolute():
             raise ValueError("must be an absolute path")
         return value
+
+    @field_validator("TIMEZONE")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        ZoneInfo(value)  # raises for an unknown zone: fail at startup
+        return value
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.TIMEZONE)
 
     @property
     def import_limits(self) -> ImportLimits:

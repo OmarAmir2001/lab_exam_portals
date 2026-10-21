@@ -46,3 +46,11 @@ class AuditAction(StrEnum):
     PACKAGE_DOWNLOADED = "package_downloaded"
     RESULTS_RECEIVED = "results_received"
     WAVE_CODES_VIEWED = "wave_codes_viewed"
+    USER_CREATED = "user_created"
+    USER_UPDATED = "user_updated"
+    PASSWORD_CHANGED = "password_changed"  # noqa: S105 - an audit action name, not a secret
+    SUBJECT_CREATED = "subject_created"
+    SUBJECT_OWNER_ADDED = "subject_owner_added"
+    SUBJECT_OWNER_REMOVED = "subject_owner_removed"
+    LAB_SAVED = "lab_saved"
+    EXAM_CREATED = "exam_created"

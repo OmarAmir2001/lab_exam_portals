@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from exam_core.keys import fingerprint
 from exam_core.questions.word_bank import MARKER
 from fastapi.templating import Jinja2Templates
 
@@ -39,5 +40,6 @@ templates.env.globals.update(
     message=message,
     type_label=lambda t: QUESTION_TYPE_LABELS.get(str(t), str(t)),
     word_bank_segments=word_bank_segments,
+    fingerprint=fingerprint,
 )
 safe_next = _safe_next

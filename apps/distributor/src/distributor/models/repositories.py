@@ -49,6 +49,13 @@ class AuditRepo(_Repo):
         stmt = select(t.AuditEntry).order_by(t.AuditEntry.id.desc()).limit(limit)
         return list((await self.session.scalars(stmt)).all())
 
+    async def page(self, before_id: int | None, limit: int) -> list[t.AuditEntry]:
+        """Newest first, keyset-paginated by id."""
+        stmt = select(t.AuditEntry).order_by(t.AuditEntry.id.desc()).limit(limit)
+        if before_id is not None:
+            stmt = stmt.where(t.AuditEntry.id < before_id)
+        return list((await self.session.scalars(stmt)).all())
+
 
 class UserRepo(_Repo):
     async def by_username(self, username: str) -> t.User | None:
@@ -56,6 +63,24 @@ class UserRepo(_Repo):
 
     async def by_id(self, user_id: uuid.UUID) -> t.User | None:
         return await self.session.get(t.User, user_id)
+
+    async def list_with_subjects(self) -> list[tuple[t.User, list[str]]]:
+        users = list((await self.session.scalars(select(t.User).order_by(t.User.username))).all())
+        rows = await self.session.execute(
+            select(t.SubjectOwner.user_id, t.Subject.code)
+            .join(t.Subject, t.Subject.id == t.SubjectOwner.subject_id)
+            .order_by(t.Subject.code)
+        )
+        codes: dict[uuid.UUID, list[str]] = {}
+        for user_id, code in rows.all():
+            codes.setdefault(user_id, []).append(code)
+        return [(u, codes.get(u.id, [])) for u in users]
+
+    async def count_by_role(self) -> dict[str, int]:
+        rows = await self.session.execute(
+            select(t.User.role, func.count()).where(t.User.is_active).group_by(t.User.role)
+        )
+        return {role.value: n for role, n in rows.all()}
 
     async def create(
         self, username: str, display_name: str, password_hash: str, role: UserRole
@@ -92,6 +117,10 @@ class SessionRepo(_Repo):
 
     async def delete(self, token_hash: str) -> None:
         await self.session.execute(delete(t.Session).where(t.Session.token_hash == token_hash))
+
+    async def delete_for_user(self, user_id: uuid.UUID) -> None:
+        """Sign a user out everywhere (deactivated, or password reset)."""
+        await self.session.execute(delete(t.Session).where(t.Session.user_id == user_id))
 
     async def delete_expired(self, now: datetime) -> None:
         await self.session.execute(delete(t.Session).where(t.Session.expires_at <= now))
@@ -164,6 +193,37 @@ class SubjectRepo(_Repo):
             .order_by(t.Subject.code)
         )
         return [(r[0], r[1], r[2], r[3]) for r in (await self.session.execute(stmt)).all()]
+
+    async def list_with_owners(self) -> list[tuple[t.Subject, list[t.User], int]]:
+        subjects = list(
+            (await self.session.scalars(select(t.Subject).order_by(t.Subject.code))).all()
+        )
+        owners = await self.session.execute(
+            select(t.SubjectOwner.subject_id, t.User)
+            .join(t.User, t.User.id == t.SubjectOwner.user_id)
+            .order_by(t.User.username)
+        )
+        by_subject: dict[uuid.UUID, list[t.User]] = {}
+        for subject_id, user in owners.all():
+            by_subject.setdefault(subject_id, []).append(user)
+        counts = dict(
+            (
+                await self.session.execute(
+                    select(t.Question.subject_id, func.count())
+                    .where(t.Question.is_current)
+                    .group_by(t.Question.subject_id)
+                )
+            ).all()
+        )
+        return [(s, by_subject.get(s.id, []), counts.get(s.id, 0)) for s in subjects]
+
+    async def remove_owner(self, subject_id: uuid.UUID, user_id: uuid.UUID) -> int:
+        result = await self.session.execute(
+            delete(t.SubjectOwner).where(
+                t.SubjectOwner.subject_id == subject_id, t.SubjectOwner.user_id == user_id
+            )
+        )
+        return result.rowcount or 0
 
     async def add_owner(self, subject_id: uuid.UUID, user_id: uuid.UUID) -> None:
         await self.session.execute(
@@ -395,6 +455,40 @@ class NonceRepo(_Repo):
 
 
 class ExamRepo(_Repo):
+    async def list_with_subjects(self) -> list[tuple[t.Exam, str, str]]:
+        stmt = (
+            select(t.Exam, t.Subject.code, t.Recipe.name)
+            .join(t.Subject, t.Subject.id == t.Exam.subject_id)
+            .join(t.Recipe, t.Recipe.id == t.Exam.recipe_id)
+            .order_by(t.Exam.valid_from.desc())
+        )
+        return [(r[0], r[1], r[2]) for r in (await self.session.execute(stmt)).all()]
+
+    async def lab_summaries(self, exam_id: str) -> list[tuple[str, int, int]]:
+        """(lab_id, students, waves) for every lab of the exam."""
+        students = (
+            select(func.count())
+            .where(t.RosterEntry.exam_id == exam_id, t.RosterEntry.lab_id == t.ExamLab.lab_id)
+            .scalar_subquery()
+        )
+        waves = (
+            select(func.count())
+            .where(t.ExamWave.exam_id == exam_id, t.ExamWave.lab_id == t.ExamLab.lab_id)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(t.ExamLab.lab_id, students, waves)
+            .where(t.ExamLab.exam_id == exam_id)
+            .order_by(t.ExamLab.lab_id)
+        )
+        return [(r[0], r[1], r[2]) for r in (await self.session.execute(stmt)).all()]
+
+    async def count_by_status(self) -> dict[str, int]:
+        rows = await self.session.execute(
+            select(t.Exam.status, func.count()).group_by(t.Exam.status)
+        )
+        return {status.value: n for status, n in rows.all()}
+
     async def get(self, exam_id: str, *, lock: bool = False) -> t.Exam | None:
         stmt = select(t.Exam).where(t.Exam.id == exam_id)
         if lock:
@@ -546,3 +640,17 @@ class PackageRepo(_Repo):
 
 def window_start(now: datetime, minutes: int) -> datetime:
     return now - timedelta(minutes=minutes)
+
+
+class ResultsRepo(_Repo):
+    async def latest(self, limit: int = 20) -> list[t.ResultsFile]:
+        stmt = select(t.ResultsFile).order_by(t.ResultsFile.received_at.desc()).limit(limit)
+        return list((await self.session.scalars(stmt)).all())
+
+    async def for_exam(self, exam_id: str) -> list[t.ResultsFile]:
+        stmt = (
+            select(t.ResultsFile)
+            .where(t.ResultsFile.exam_id == exam_id)
+            .order_by(t.ResultsFile.lab_id, t.ResultsFile.wave)
+        )
+        return list((await self.session.scalars(stmt)).all())

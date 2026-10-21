@@ -15,7 +15,7 @@ from distributor.db import open_database
 from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
-from distributor.web import health, routes_auth, routes_recipes, routes_subjects
+from distributor.web import health, routes_admin, routes_auth, routes_recipes, routes_subjects
 from distributor.web.deps import LoginRequired
 from distributor.web.messages import message
 from distributor.web.templating import STATIC_DIR, templates
@@ -106,6 +106,12 @@ def create_web_app(settings: Settings) -> FastAPI:
     app.include_router(routes_auth.router)
     app.include_router(routes_subjects.router)
     app.include_router(routes_recipes.router)
+    app.include_router(routes_admin.router)
+    zone = settings.zone
+    templates.env.filters["local"] = lambda dt, fmt="%Y-%m-%d %H:%M": (
+        dt.astimezone(zone).strftime(fmt) if dt is not None else ""
+    )
+    templates.env.globals["timezone_name"] = settings.TIMEZONE
 
     @app.exception_handler(LoginRequired)
     async def _login(request: Request, exc: LoginRequired) -> Response:

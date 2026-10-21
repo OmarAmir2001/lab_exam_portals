@@ -25,6 +25,9 @@ class LabController:
             raise LabError("a lab needs at least one seat")
         async with self.session.begin():
             await LabRepo(self.session).upsert(lab_id, name.strip() or lab_id, seat_count)
+            await AuditRepo(self.session).record(
+                actor, AuditAction.LAB_SAVED, lab_id=lab_id, seats=seat_count
+            )
 
     async def enroll(
         self,

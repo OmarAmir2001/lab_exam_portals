@@ -31,7 +31,7 @@
       </nav>
       <div class="flex items-center gap-md">
         <div class="hidden flex-col text-end sm:flex">
-          <span class="font-label text-label-md text-on-surface">{{ user.display_name }}</span>
+          <a class="font-label text-label-md text-on-surface hover:underline" href="/account/password" title="Change your password">{{ user.display_name }}</a>
           <span class="font-label text-label-sm text-on-surface-variant">{{ "Exam coordinator" if user.role.value == "admin" else "Doctor" }}</span>
         </div>
         <span class="flex size-8 items-center justify-center rounded-full bg-primary-fixed font-headline text-label-md text-on-primary-fixed" aria-hidden="true">{{ user.display_name.replace("Dr. ", "").split()[0][:1] }}{{ (user.display_name.split()[-1][:1]) if user.display_name.split()|length > 1 else "" }}</span>
