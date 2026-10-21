@@ -46,6 +46,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fa
 
 [tool.ruff.lint.per-file-ignores]
 "**/migrations/versions/*.py" = ["E501", "W291"]
+"scripts/**" = ["E501", "S104", "S105", "S311"]  # local demo helpers only
 "tests/**" = ["S101", "S105", "S106", "S311", "S603", "S607"]
 
 [tool.pytest.ini_options]

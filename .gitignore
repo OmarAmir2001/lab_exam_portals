@@ -16,6 +16,8 @@ notes/
 
 # Secrets and config
 .env
+.env.*
+!.env.example
 *.key
 private.json
 tls.csr
