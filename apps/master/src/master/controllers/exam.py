@@ -613,24 +613,41 @@ class ExamService:
                 for wave in await WaveRepo(session).for_package(package.package_id):
                     rows = await SessionRepo(session).for_wave(package.package_id, wave.number)
                     roster = await RosterRepo(session).for_wave(package.package_id, wave.number)
+                    answered = await AnswerRepo(session).counts([r.id for r in rows])
                     names = {r.student_id: r.name for r in roster}
                     people = [
                         {
+                            "id": r.id,
                             "student_id": r.student_id,
                             "name": names.get(r.student_id, ""),
                             "seat": r.seat,
                             "state": r.state.value,
+                            "answered": answered.get(r.id, 0),
+                            "total": len((r.paper or {}).get("questions", [])),
                             "remaining_s": int(self._timing(r).remaining(now).total_seconds())
                             if r.state is SessionState.STARTED
                             else None,
                         }
                         for r in rows
                     ]
+                    by_seat: dict[int, dict[str, Any]] = {}
+                    for person in sorted(people, key=lambda p: p["id"]):  # newest wins a seat
+                        by_seat[person["seat"]] = person
+                    seats = [
+                        {"seat": n, "address": str(addr), "person": by_seat.get(n)}
+                        for n, addr in sorted(self.rt.lab.seats.items())
+                    ]
                     waves.append(
                         {
                             "wave": wave,
                             "people": people,
+                            "seats": seats,
                             "roster": roster,
+                            "absent": [
+                                r
+                                for r in roster
+                                if r.student_id not in {p["student_id"] for p in people}
+                            ],
                             "pool_open": (package.package_id, wave.number) in self.rt.pools,
                         }
                     )

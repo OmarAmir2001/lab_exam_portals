@@ -8,8 +8,9 @@ import ipaddress
 import secrets
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, FastAPI, Form, Request, status
+from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, status
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -61,11 +62,16 @@ async def require_csrf(request: Request) -> None:
         raise SignalError(Signal.CSRF_FAILED)
 
 
-def _back(done: Signal | None = None, error: SignalError | None = None) -> Response:
+def _back(
+    done: Signal | None = None, error: SignalError | None = None, wave: str | None = None
+) -> Response:
+    params = {"w": wave} if wave else {}
     if error is not None:
-        return RedirectResponse(f"/?error={error.signal.value}", status.HTTP_303_SEE_OTHER)
-    suffix = f"?done={done.value}" if done else ""
-    return RedirectResponse(f"/{suffix}", status.HTTP_303_SEE_OTHER)
+        params["error"] = error.signal.value
+    elif done is not None:
+        params["done"] = done.value
+    query = urlencode(params)
+    return RedirectResponse(f"/?{query}" if query else "/", status.HTTP_303_SEE_OTHER)
 
 
 async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
@@ -83,7 +89,26 @@ async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
         "rejections": rejections,
         "now": runtime.clock.now(),
         "seats": sorted(runtime.lab.seats),
+        "message": message,
     }
+
+
+RUNNING = ("open", "closing")
+WAITING = ("scheduled",)
+
+
+def select_wave(exams: list[dict[str, Any]], wanted: str | None) -> tuple[Any, Any] | None:
+    """The wave the screen shows: the one asked for, else a running one, else the next one."""
+    pairs = [(e, w) for e in exams for w in e["waves"]]
+    if wanted:
+        for e, w in pairs:
+            if f"{e['package'].package_id}:{w['wave'].number}" == wanted:
+                return e, w
+    for states in (RUNNING, WAITING):
+        for e, w in pairs:
+            if w["wave"].state.value in states:
+                return e, w
+    return pairs[-1] if pairs else None
 
 
 @router.get("/")
@@ -91,11 +116,13 @@ async def dashboard(
     request: Request,
     done: str | None = None,
     error: str | None = None,
+    w: str | None = Query(None, max_length=48),
     runtime: Runtime = Depends(get_runtime),
 ) -> Response:
     ctx = await _context(request, runtime)
+    selected = select_wave(ctx["exams"], w)
     return templates.TemplateResponse(
-        request, "dashboard.html", {**ctx, "done": done, "error": error}
+        request, "dashboard.html", {**ctx, "done": done, "error": error, "selected": selected}
     )
 
 
@@ -110,18 +137,16 @@ async def live(
             continue
         for w in exam["waves"]:
             if w["wave"].number == wave:
-                return templates.TemplateResponse(
-                    request, "partials/wave_people.html", {"w": w, "people": w["people"]}
-                )
+                return templates.TemplateResponse(request, "partials/seat_matrix.html", {"w": w})
     raise SignalError(Signal.NOT_FOUND)
 
 
-async def _act(runtime: Runtime, done: Signal, work: Any) -> Response:
+async def _act(runtime: Runtime, done: Signal, work: Any, wave: str | None = None) -> Response:
     try:
         await work(ExamService(runtime))
     except SignalError as exc:
-        return _back(error=exc)
-    return _back(done)
+        return _back(error=exc, wave=wave)
+    return _back(done, wave=wave)
 
 
 @router.post("/waves/open", dependencies=[Depends(require_csrf)])
@@ -131,7 +156,9 @@ async def open_wave(
     code: str = Form(max_length=40),
     runtime: Runtime = Depends(get_runtime),
 ) -> Response:
-    return await _act(runtime, Signal.OK, lambda s: s.open_wave(package_id, wave, code))
+    return await _act(
+        runtime, Signal.OK, lambda s: s.open_wave(package_id, wave, code), f"{package_id}:{wave}"
+    )
 
 
 @router.post("/waves/close", dependencies=[Depends(require_csrf)])
@@ -140,7 +167,9 @@ async def close_wave(
     wave: int = Form(ge=1),
     runtime: Runtime = Depends(get_runtime),
 ) -> Response:
-    return await _act(runtime, Signal.OK, lambda s: s.close_wave(package_id, wave))
+    return await _act(
+        runtime, Signal.OK, lambda s: s.close_wave(package_id, wave), f"{package_id}:{wave}"
+    )
 
 
 @router.post("/waves/seal", dependencies=[Depends(require_csrf)])
@@ -149,7 +178,9 @@ async def seal_wave(
     wave: int = Form(ge=1),
     runtime: Runtime = Depends(get_runtime),
 ) -> Response:
-    return await _act(runtime, Signal.OK, lambda s: s.seal_wave(package_id, wave))
+    return await _act(
+        runtime, Signal.OK, lambda s: s.seal_wave(package_id, wave), f"{package_id}:{wave}"
+    )
 
 
 @router.post("/checkin", dependencies=[Depends(require_csrf)])

@@ -201,6 +201,17 @@ class SessionRepo(_Repo):
 
 
 class AnswerRepo(_Repo):
+    async def counts(self, session_ids: Sequence[int]) -> dict[int, int]:
+        """How many questions each session has an answer for (one query for a whole wave)."""
+        if not session_ids:
+            return {}
+        stmt = (
+            select(t.Answer.session_id, func.count())
+            .where(t.Answer.session_id.in_(set(session_ids)))
+            .group_by(t.Answer.session_id)
+        )
+        return {row[0]: row[1] for row in (await self.session.execute(stmt)).all()}
+
     async def save_if_newer(
         self, session_id: int, question_id: str, answer: dict[str, Any], seq: int, at: datetime
     ) -> bool:
