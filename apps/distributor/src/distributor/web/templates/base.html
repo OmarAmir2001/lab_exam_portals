@@ -8,6 +8,8 @@
   {% if request.state.csrf_token is defined %}<meta name="csrf-token" content="{{ request.state.csrf_token }}">{% endif %}
   <title>{% block title %}Question banks{% endblock %} · Momtahan</title>
   <link rel="stylesheet" href="/static/build/momtahan.css">
+  {# htmx would inject its own indicator <style>, which the CSP blocks; ours is in components.css #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
   <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
   <script type="module" src="/static/js/app.js"></script>
 </head>
@@ -25,6 +27,7 @@
       {% if user %}
       <nav aria-label="Main" class="hidden items-center gap-xs md:flex">
         <a class="nav-link" href="/subjects" {% if section == "subjects" %}aria-current="page"{% endif %}>Question banks</a>
+        <a class="nav-link" href="/results" {% if section == "results" %}aria-current="page"{% endif %}>Results</a>
         {% if user.role.value == "admin" %}
         <a class="nav-link" href="/admin" {% if section == "admin" %}aria-current="page"{% endif %}>Admin console</a>
         {% endif %}

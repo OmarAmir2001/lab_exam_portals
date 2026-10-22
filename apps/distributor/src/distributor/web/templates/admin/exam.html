@@ -68,6 +68,7 @@
       <h2 id="res-h" class="section-title mb-sm">Results received</h2>
       {% if results %}<ul class="flex flex-col gap-xs text-body-sm">{% for r in results %}{% set n = r.payload.counts %}<li class="flex items-center justify-between gap-xs"><span><span class="font-mono">{{ r.lab_id }}</span> · wave {{ r.wave }}</span><span class="badge badge-ok">{{ n.submitted }} submitted · {{ n.locked_by_timeout }} locked / {{ n.roster }}</span></li>{% endfor %}</ul>
       {% else %}<p class="text-body-sm text-on-surface-variant">None yet.</p>{% endif %}
+      <a class="btn btn-secondary btn-sm mt-sm" href="/results/{{ exam.id }}">{{ icon("rule") }}Marks, roster check and CSV</a>
     </section>
   </aside>
 </div>

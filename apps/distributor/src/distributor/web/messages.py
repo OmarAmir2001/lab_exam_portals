@@ -27,6 +27,10 @@ MESSAGES: dict[Signal, str] = {
     Signal.SYNC_RATE_LIMITED: "rate limited",
     Signal.RESULTS_TOO_LARGE: "results too large",
     Signal.RESULTS_REJECTED: "results rejected",
+    Signal.MARKING_FAILED: (
+        "These results refer to a question version the bank does not hold, so no marks were "
+        "computed. Nothing was changed. Tell the system administrator."
+    ),
     Signal.RESULTS_CONFLICT: "results conflict",
     Signal.OK: "OK",
     Signal.NOT_READY: "Not ready",

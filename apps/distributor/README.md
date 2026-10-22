@@ -41,6 +41,23 @@ uv run distributor-web                                         # http://127.0.0.
 6. Approve. The valid rows join the bank. An edited exported bank creates new versions only for rows that changed.
 7. Make a recipe, check it against the bank (thin-bank warnings), and approve it.
 
+## Results (web: **Results** in the top bar)
+
+Doctors see the exams of their own subjects; the coordinator sees every exam (also from the
+admin console). For each exam:
+
+- **Roster check:** every lab and wave against the roster sent with its package. A wave with no
+  results is "not received yet", then "missing" once the exam window has closed. Students missing
+  from a results file, students not on the roster, and desk additions are listed.
+- **Marks:** computed on each view from the stored results and the exact question versions the
+  students saw (versions never change, so marks are reproducible). Grading uses option and word IDs,
+  so the shuffled order can't change a mark; word-bank questions score per blank unless set to
+  all-or-nothing. Absent and never-started students have no score.
+- **Dispute view** (click a student): each question in the order they saw it, options and words in
+  their shuffled order, their answer, the key and the mark.
+- **CSV:** UTF-8 with a BOM for Excel; cells that a spreadsheet would run as formulas are
+  neutralised; every export is audited.
+
 ## The coordinator's flow (CLI)
 
 ```bash
@@ -61,6 +78,9 @@ Importing a roster again keeps the wave codes already handed out.
 
 - `GET /api/v1/sync/packages`: this lab's published, unexpired packages.
 - `GET /api/v1/sync/packages/{package_id}`: the sealed file. Another lab's package returns 404.
+- `POST /api/v1/sync/results`: a wave's sealed results, answered with a signed receipt. A retry
+  of the same file gets the same receipt; a different file for a wave already received, or results
+  for a package or wave never issued to that lab, are refused.
 
 Every request needs a valid client certificate and an `X-Lab-Signature` header. Nonces are
 single-use and requests are rate-limited per lab. **The CRL is read at startup:** after revoking

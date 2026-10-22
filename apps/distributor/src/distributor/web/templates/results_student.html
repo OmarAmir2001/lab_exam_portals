@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, alert with context %}
+{% from "_band.html" import band %}
+{% set exam = review.exam %}
+{% set row = review.row %}
+{% set mark = row.mark %}
+{% set GRADE = {
+  "correct": ("badge-ok", "check_circle", "Correct"),
+  "partial": ("badge-warn", "rule", "Partly correct"),
+  "incorrect": ("badge-danger", "close", "Incorrect"),
+  "unanswered": ("badge-neutral", "radio_button_unchecked", "Not answered"),
+  "invalid": ("badge-danger", "error", "Invalid answer"),
+} %}
+{% set STUDENT = {
+  "submitted": "Submitted",
+  "locked_by_timeout": "Time ran out (locked by the master at the deadline)",
+  "checked_in": "Checked in, never started",
+  "absent": "Absent",
+  "not_received": "This wave's results have not arrived",
+} %}
+{% block title %}{{ row.student_id }} · {{ exam.title }}{% endblock %}
+{% block band %}
+{% call band(row.name or row.student_id, crumbs=[("Results", "/results"), (exam.title, "/results/" ~ exam.id)], subtitle="Student " ~ row.student_id ~ " · " ~ row.lab_id ~ " · wave " ~ row.wave ~ ((" · seat " ~ mark.seat) if mark and mark.seat else "")) %}
+  {% if mark and mark.score is not none %}<span class="flex flex-col items-end"><span class="font-headline text-headline-lg tnum text-primary">{{ mark.score|score }} / {{ mark.max_score|score }}</span><span class="eyebrow">{{ row.percent|score }}%</span></span>{% endif %}
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-lg">
+  <section class="card flex flex-col gap-sm">
+    <h2 class="section-title">What happened</h2>
+    <dl class="grid gap-sm text-body-sm sm:grid-cols-2 xl:grid-cols-4">
+      <div><dt class="eyebrow">Status</dt><dd>{{ STUDENT[row.status] }}</dd></div>
+      <div><dt class="eyebrow">Started ({{ timezone_name }})</dt><dd class="font-mono">{{ review.started_at|local("%Y-%m-%d %H:%M:%S") if review.started_at else "–" }}</dd></div>
+      <div><dt class="eyebrow">Ended ({{ timezone_name }})</dt><dd class="font-mono">{{ review.ended_at|local("%Y-%m-%d %H:%M:%S") if review.ended_at else "–" }}</dd></div>
+      <div><dt class="eyebrow">Results file</dt><dd class="font-mono break-all">{{ review.results_id or "–" }}</dd></div>
+    </dl>
+    {% if mark and mark.added_at_desk %}{{ alert("info", "The proctor added this student at the desk (not on the roster sent with the package).", "person_add") }}{% endif %}
+    {% if review.seat_moves %}{{ alert("info", "Moved between seats during the exam (earlier seats: " ~ review.seat_moves|join(", ") ~ "). Their remaining time was kept.", "swap_horiz") }}{% endif %}
+    {% if mark and mark.ignored_answers %}{{ alert("warn", "The results hold answers for questions that were not on this student's paper; they were ignored: " ~ mark.ignored_answers|join(", ")) }}{% endif %}
+    <p class="text-body-sm text-on-surface-variant">Questions are shown in the order this student saw them, with options and words in their shuffled order. Marks come from the stored answer key of the exact question version shown.</p>
+  </section>
+
+  {% for item in review.questions %}
+  {% set q = item.question %}
+  {% set g = GRADE[item.result.status.value] %}
+  <article class="card flex flex-col gap-md" aria-labelledby="q{{ item.number }}">
+    <header class="-mx-md -mt-md flex flex-wrap items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm">
+      <div class="flex items-center gap-sm">
+        <h3 id="q{{ item.number }}" class="rounded-sm bg-primary-container px-sm py-0.5 font-headline text-headline-sm text-on-primary tnum">Question {{ "%02d"|format(item.number) }}</h3>
+        <span class="font-headline text-headline-sm">{{ type_label(q.type.value) }}</span>
+        <span class="font-mono text-label-sm text-on-surface-variant">{{ q.id }} · v{{ q.version }} · chapter {{ q.chapter }}</span>
+      </div>
+      <div class="flex items-center gap-sm">
+        <span class="badge {{ g[0] }}">{{ icon(g[1]) }}{{ g[2] }}</span>
+        <span class="font-headline text-headline-sm tnum">{{ item.result.score|score }} / {{ item.result.max_score|score }}</span>
+      </div>
+    </header>
+    <div dir="{{ q.dir.value }}" class="flex flex-col gap-md">
+      {% if q.type.value != "word_bank" %}<p class="text-body-lg whitespace-pre-wrap">{{ q.text }}</p>{% endif %}
+      {% if q.image %}<img class="max-h-80 w-auto max-w-full rounded-lg border border-border bg-surface-lowest object-contain" src="/results/{{ exam.id }}/images/{{ q.image }}" alt="Picture for question {{ item.number }}" loading="lazy">{% endif %}
+
+      {% if q.type.value == "mcq" %}
+        {% set chosen = item.answer.selected_option_ids if item.answer else [] %}
+        <ul class="flex flex-col gap-xs">
+          {% for o in q.options %}
+          {% set picked = o.id in chosen %}{% set right = o.id in item.key.correct_option_ids %}
+          <li class="flex items-center gap-sm rounded-sm border px-md py-sm {{ 'border-ok-border bg-ok-bg' if right else ('border-danger-border bg-danger-bg' if picked else 'border-border') }}">
+            <span class="flex size-6 shrink-0 items-center justify-center rounded-sm border border-border-strong font-mono text-label-md">{{ option_letter(q, loop.index0) }}</span>
+            <span class="flex-1">{{ o.text }}{% if o.image %}<img class="mt-xs max-h-40 w-auto rounded-sm border border-border" src="/results/{{ exam.id }}/images/{{ o.image }}" alt="Picture for option {{ option_letter(q, loop.index0) }}" loading="lazy">{% endif %}</span>
+            <span class="flex flex-wrap items-center gap-xs" dir="ltr">
+              {% if picked %}<span class="badge {{ 'badge-ok' if right else 'badge-danger' }}">{{ icon("radio_button_checked") }}Student's choice</span>{% endif %}
+              {% if right %}<span class="badge badge-ok">{{ icon("key") }}Correct</span>{% endif %}
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+      {% elif q.type.value == "true_false" %}
+        {% set given = item.answer.value if item.answer else none %}
+        <dl class="grid grid-cols-2 gap-sm" dir="ltr">
+          <div class="panel-low"><dt class="eyebrow">Student answered</dt><dd class="font-headline text-headline-sm">{{ "True" if given is true else ("False" if given is false else "Nothing") }}</dd></div>
+          <div class="panel-low"><dt class="eyebrow">Correct answer</dt><dd class="font-headline text-headline-sm text-ok">{{ "True" if item.key.correct else "False" }}</dd></div>
+        </dl>
+      {% elif q.type.value == "word_bank" %}
+        {% set words = {} %}{% for w in q.bank %}{% set _ = words.update({w.id: w.text}) %}{% endfor %}
+        {% set blanks = item.answer.blanks if item.answer else {} %}
+        <p class="rounded-lg bg-surface-low p-md text-body-lg leading-[2.6]">{% for kind, value in word_bank_segments(q.text) %}{% if kind == "blank" %}{% set given = blanks.get(value) %}{% set want = item.key.blanks[value] %}<span class="blank {{ 'blank-filled' if given == want else 'blank-empty' }}"><span class="text-label-sm text-outline">[{{ value }}]</span>{% if given %}<bdi>{{ words[given] }}</bdi>{% else %}<span class="text-on-surface-variant">empty</span>{% endif %}{% if given == want %}{{ icon("check", label="right") }}{% else %}{{ icon("close", label="wrong") }}<span class="text-label-md text-ok-strong">→ <bdi>{{ words[want] }}</bdi></span>{% endif %}</span>{% else %}{{ value }}{% endif %}{% endfor %}</p>
+        <div class="flex flex-col gap-xs">
+          <span class="eyebrow" dir="ltr">Word bank, in the order shown</span>
+          <div class="flex flex-wrap gap-sm rounded-lg bg-surface-container p-md">{% for w in q.bank %}<span class="word-chip">{{ w.text }}</span>{% endfor %}</div>
+        </div>
+      {% endif %}
+    </div>
+    {% if item.result.status.value == "invalid" %}{{ alert("danger", "The stored answer refers to options or words this question does not have, so it scored 0.") }}{% endif %}
+  </article>
+  {% else %}
+  <section class="card"><p class="text-body-md text-on-surface-variant">{{ "No paper: the student never started." if mark else "No paper yet: this wave's results have not arrived." }}</p></section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -21,7 +21,7 @@
     {% if q.image %}<img class="max-h-80 w-auto max-w-full rounded-lg border border-border bg-surface-lowest object-contain" src="/subjects/{{ q.subject }}/images/{{ q.image }}" alt="Picture for question {{ number }}" loading="lazy">{% endif %}
     {% if q.type.value == "mcq" %}
       <ul class="flex flex-col gap-xs">
-        {% for o in q.options %}<li class="option-card" aria-disabled="true"><span class="flex size-6 shrink-0 items-center justify-center rounded-sm border border-border-strong font-mono text-label-md">{{ "ABCDEF"[loop.index0] }}</span><span>{{ o.text }}</span></li>{% endfor %}
+        {% for o in q.options %}<li class="option-card" aria-disabled="true"><span class="flex size-6 shrink-0 items-center justify-center rounded-sm border border-border-strong font-mono text-label-md">{{ option_letter(q, loop.index0) }}</span><span>{{ o.text }}</span></li>{% endfor %}
       </ul>
       {% if q.selection.value == "multiple" %}<p class="help" dir="ltr">Students may choose several options · scoring: {{ q.scoring.value.replace("_", " ") }}</p>{% endif %}
     {% elif q.type.value == "true_false" %}

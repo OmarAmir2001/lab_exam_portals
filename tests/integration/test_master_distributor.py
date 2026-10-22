@@ -30,8 +30,17 @@ RULES = (
 )
 
 
-async def _publish(db, settings) -> dict[int, str]:
-    await _bank_and_recipe(db, settings, RULES)
+ROSTER = (("2026001", "طالب أول", 1), ("2026002", "B", 1))
+
+
+async def _publish(
+    db,
+    settings,
+    rules: tuple[RecipeRule, ...] = RULES,
+    roster: tuple[tuple[str, str, int], ...] = ROSTER,
+    valid_until: datetime | None = None,
+) -> dict[int, str]:
+    await _bank_and_recipe(db, settings, rules)
     async with db.sessionmaker() as session:
         labs = LabController(session)
         await labs.save_lab(LAB_ID, "Lab 2305", 3, "t")
@@ -46,12 +55,12 @@ async def _publish(db, settings) -> dict[int, str]:
             title="CS101 Midterm",
             duration_seconds=600,
             valid_from=now - timedelta(hours=1),
-            valid_until=now + timedelta(days=1),
+            valid_until=valid_until or now + timedelta(days=1),
             lab_ids=[LAB_ID],
         )
     async with db.sessionmaker() as session:
         await ExamController(session, settings).import_roster(
-            "cs101-mid", LAB_ID, roster_xlsx([("2026001", "طالب أول", 1), ("2026002", "B", 1)]), "t"
+            "cs101-mid", LAB_ID, roster_xlsx(list(roster)), "t"
         )
     async with db.sessionmaker() as session:
         await ExamController(session, settings).build_packages("cs101-mid", DISTRIBUTOR, "t")

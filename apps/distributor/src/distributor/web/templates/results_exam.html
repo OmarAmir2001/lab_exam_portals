@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, metric, alert with context %}
+{% from "_band.html" import band %}
+{% set exam = report.exam %}
+{% set STUDENT = {
+  "submitted": ("badge-ok", "task_alt", "Submitted"),
+  "locked_by_timeout": ("badge-warn", "lock_clock", "Time ran out"),
+  "checked_in": ("badge-neutral", "person", "Never started"),
+  "absent": ("badge-neutral", "close", "Absent"),
+  "not_received": ("badge-neutral", "schedule", "Results not received"),
+} %}
+{% set WAVE = {
+  "received": ("badge-ok", "check_circle", "Received"),
+  "check": ("badge-warn", "warning", "Received: check"),
+  "waiting": ("badge-neutral", "schedule", "Not received yet"),
+  "missing": ("badge-danger", "error", "Missing"),
+} %}
+{% macro badge_for(table, value) -%}{%- set b = table[value] -%}<span class="badge {{ b[0] }}">{{ icon(b[1]) }}{{ b[2] }}</span>{%- endmacro %}
+{% block title %}Results · {{ exam.title }}{% endblock %}
+{% block band %}
+{% call band(exam.title, crumbs=[("Results", "/results")], subtitle=report.subject ~ " · " ~ exam.id ~ " · " ~ (exam.valid_from|local) ~ " → " ~ (exam.valid_until|local) ~ " (" ~ timezone_name ~ ")") %}
+  <a class="btn btn-primary" href="/results/{{ exam.id }}/results.csv">{{ icon("download") }}Download CSV</a>
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-lg">
+  <div class="grid gap-md sm:grid-cols-2 xl:grid-cols-4">
+    {{ metric(report.rows|length, "Students") }}
+    {{ metric(report.waves_received ~ " of " ~ report.waves|length, "Waves received", "ok" if report.waves_received == report.waves|length else "warn", "cloud_done") }}
+    {{ metric(report.submitted, "Submitted", "neutral", "task_alt") }}
+    {{ metric((report.average_percent|score ~ "%") if report.average_percent is not none else "–", "Average of those who started", "neutral", "rule") }}
+  </div>
+
+  {% if report.problems %}{{ alert("warn", "Some waves need a look: see the roster check below. Marks are shown for every wave that has arrived.") }}{% endif %}
+
+  <section class="card flex flex-col gap-md" aria-labelledby="check-title">
+    <div class="flex flex-col gap-xs">
+      <h2 id="check-title" class="section-title">Roster check</h2>
+      <p class="text-body-sm text-on-surface-variant">Each lab's wave against the roster sent with its package. A wave that hasn't reported is flagged; once the exam window closes it is marked missing.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col">State</th><th scope="col" class="num">Roster</th><th scope="col" class="num">Checked in</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Time ran out</th><th scope="col" class="num">Absent</th><th scope="col">Received ({{ timezone_name }})</th><th scope="col">Notes</th></tr>
+        </thead>
+        <tbody>
+          {% for w in report.waves %}
+          <tr>
+            <td class="font-mono">{{ w.lab_id }}</td>
+            <td class="num">{{ w.wave }}</td>
+            <td>{{ badge_for(WAVE, w.state.value) }}</td>
+            <td class="num">{{ w.expected }}</td>
+            {% if w.counts %}
+            <td class="num">{{ w.counts.checked_in }}</td>
+            <td class="num">{{ w.counts.submitted }}</td>
+            <td class="num">{{ w.counts.locked_by_timeout }}</td>
+            <td class="num">{{ w.counts.roster - w.counts.checked_in }}</td>
+            <td class="font-mono text-label-md">{{ w.received_at|local }}</td>
+            {% else %}
+            <td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td>–</td>
+            {% endif %}
+            <td>
+              <ul class="flex flex-col gap-xs text-body-sm">
+                {% for issue in w.issues %}
+                  {% if issue.kind.value == "students_missing" %}<li class="text-danger">{{ icon("error") }} On the roster, not in the results: <span class="font-mono">{{ issue.student_ids|join(", ") }}</span></li>
+                  {% elif issue.kind.value == "not_on_roster" %}<li class="text-warn">{{ icon("warning") }} In the results, not on the roster: <span class="font-mono">{{ issue.student_ids|join(", ") }}</span></li>
+                  {% elif issue.kind.value == "added_at_desk" %}<li class="text-on-surface-variant">{{ icon("person_add") }} Added at the desk by the proctor: <span class="font-mono">{{ issue.student_ids|join(", ") }}</span></li>
+                  {% elif issue.kind.value == "wave_missing" %}<li class="{{ 'text-danger' if w.state.value == 'missing' else 'text-on-surface-variant' }}">{{ icon("cloud_off") }} The lab master has not sent this wave's results.</li>{% endif %}
+                {% else %}<li class="text-on-surface-variant">–</li>{% endfor %}
+              </ul>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10" class="text-on-surface-variant">This exam has no roster yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card flex flex-col gap-md" aria-labelledby="marks-title">
+    <div class="flex flex-col gap-xs">
+      <h2 id="marks-title" class="section-title">Marks</h2>
+      <p class="text-body-sm text-on-surface-variant">Graded automatically from the answer keys, by option and word IDs (the shuffled order on screen cannot change a mark). Word-bank questions score per blank unless set otherwise. Open a student to see exactly what they saw and answered.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Student ID</th><th scope="col">Name</th><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col" class="num">Seat</th><th scope="col">Status</th><th scope="col" class="num">Score</th><th scope="col" class="num">%</th></tr>
+        </thead>
+        <tbody>
+          {% for r in report.rows %}
+          <tr>
+            <td><a class="font-mono font-semibold text-secondary hover:underline" href="/results/{{ exam.id }}/students/{{ r.student_id }}">{{ r.student_id }}</a></td>
+            <td>{% if r.name %}<bdi>{{ r.name }}</bdi>{% else %}<span class="text-on-surface-variant">Not on the roster</span>{% endif %}{% if r.mark and r.mark.added_at_desk %} <span class="badge badge-neutral">Added at the desk</span>{% endif %}</td>
+            <td class="font-mono">{{ r.lab_id }}</td>
+            <td class="num">{{ r.wave }}</td>
+            <td class="num">{{ r.mark.seat if r.mark and r.mark.seat else "–" }}</td>
+            <td>{{ badge_for(STUDENT, r.status) }}</td>
+            <td class="num">{% if r.mark and r.mark.score is not none %}{{ r.mark.score|score }} / {{ r.mark.max_score|score }}{% else %}–{% endif %}</td>
+            <td class="num">{{ r.percent|score if r.percent is not none else "–" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="text-on-surface-variant">No students yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -332,6 +332,13 @@ class QuestionRepo(_Repo):
         self.session.add(t.Question(is_current=True, **fields))
         await self.session.flush()
 
+    async def by_refs(self, refs: set[tuple[str, int]]) -> list[t.Question]:
+        """Exact question versions (current or not): results are graded against what was shown."""
+        if not refs:
+            return []
+        stmt = select(t.Question).where(tuple_(t.Question.id, t.Question.version).in_(refs))
+        return list((await self.session.scalars(stmt)).all())
+
     async def current_bank(self, subject_id: uuid.UUID) -> list[t.Question]:
         stmt = (
             select(t.Question)
@@ -575,6 +582,35 @@ class ExamRepo(_Repo):
         )
         return list((await self.session.scalars(stmt)).all())
 
+    async def all_waves(self, exam_id: str) -> list[t.ExamWave]:
+        stmt = (
+            select(t.ExamWave)
+            .where(t.ExamWave.exam_id == exam_id)
+            .order_by(t.ExamWave.lab_id, t.ExamWave.number)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def full_roster(self, exam_id: str) -> list[t.RosterEntry]:
+        stmt = (
+            select(t.RosterEntry)
+            .where(t.RosterEntry.exam_id == exam_id)
+            .order_by(t.RosterEntry.student_id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def visible_to(self, user_id: uuid.UUID, *, everything: bool) -> list[tuple[t.Exam, str]]:
+        """(exam, subject code): every exam for a coordinator, own subjects' exams for a doctor."""
+        stmt = (
+            select(t.Exam, t.Subject.code)
+            .join(t.Subject, t.Subject.id == t.Exam.subject_id)
+            .order_by(t.Exam.valid_from.desc())
+        )
+        if not everything:
+            stmt = stmt.join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id).where(
+                t.SubjectOwner.user_id == user_id
+            )
+        return [(r[0], r[1]) for r in (await self.session.execute(stmt)).all()]
+
     async def roster(self, exam_id: str, lab_id: str) -> list[t.RosterEntry]:
         stmt = (
             select(t.RosterEntry)
@@ -643,6 +679,26 @@ def window_start(now: datetime, minutes: int) -> datetime:
 
 
 class ResultsRepo(_Repo):
+    async def progress(self, exam_ids: Sequence[str]) -> dict[str, tuple[int, int]]:
+        """exam_id -> (waves received, waves with students on the roster)."""
+        if not exam_ids:
+            return {}
+        waves = (
+            select(t.RosterEntry.exam_id, t.RosterEntry.lab_id, t.RosterEntry.wave)
+            .where(t.RosterEntry.exam_id.in_(exam_ids))
+            .distinct()
+            .subquery()
+        )
+        expected_stmt = select(waves.c.exam_id, func.count()).group_by(waves.c.exam_id)
+        received_stmt = (
+            select(t.ResultsFile.exam_id, func.count())
+            .where(t.ResultsFile.exam_id.in_(exam_ids))
+            .group_by(t.ResultsFile.exam_id)
+        )
+        expected = {exam: n for exam, n in (await self.session.execute(expected_stmt)).all()}
+        received = {exam: n for exam, n in (await self.session.execute(received_stmt)).all()}
+        return {e: (received.get(e, 0), expected.get(e, 0)) for e in exam_ids}
+
     async def latest(self, limit: int = 20) -> list[t.ResultsFile]:
         stmt = select(t.ResultsFile).order_by(t.ResultsFile.received_at.desc()).limit(limit)
         return list((await self.session.scalars(stmt)).all())

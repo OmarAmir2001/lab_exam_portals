@@ -54,3 +54,4 @@ class AuditAction(StrEnum):
     SUBJECT_OWNER_REMOVED = "subject_owner_removed"
     LAB_SAVED = "lab_saved"
     EXAM_CREATED = "exam_created"
+    RESULTS_EXPORTED = "results_exported"

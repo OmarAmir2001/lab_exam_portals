@@ -15,7 +15,14 @@ from distributor.db import open_database
 from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
-from distributor.web import health, routes_admin, routes_auth, routes_recipes, routes_subjects
+from distributor.web import (
+    health,
+    routes_admin,
+    routes_auth,
+    routes_recipes,
+    routes_results,
+    routes_subjects,
+)
 from distributor.web.deps import LoginRequired
 from distributor.web.messages import message
 from distributor.web.templating import STATIC_DIR, templates
@@ -33,6 +40,7 @@ _STATUS_FOR = {
     Signal.CSRF_FAILED: status.HTTP_403_FORBIDDEN,
     Signal.TOO_MANY_ATTEMPTS: status.HTTP_429_TOO_MANY_REQUESTS,
     Signal.UPLOAD_TOO_LARGE: status.HTTP_413_CONTENT_TOO_LARGE,
+    Signal.MARKING_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
 
@@ -107,6 +115,7 @@ def create_web_app(settings: Settings) -> FastAPI:
     app.include_router(routes_subjects.router)
     app.include_router(routes_recipes.router)
     app.include_router(routes_admin.router)
+    app.include_router(routes_results.router)
     zone = settings.zone
     templates.env.filters["local"] = lambda dt, fmt="%Y-%m-%d %H:%M": (
         dt.astimezone(zone).strftime(fmt) if dt is not None else ""

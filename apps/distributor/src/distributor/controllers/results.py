@@ -1,8 +1,9 @@
 """Receiving sealed results from a master and answering with a signed receipt.
 
 Retry-safe: the same file sent again returns the same stored receipt. A different file for a
-wave already received is refused (a wave's results are accepted once). Grading and the
-roster count check come in Phase 5.
+wave already received is refused (a wave's results are accepted once), and so are results for
+a package or wave this distributor never issued to that lab. Marks and the roster count check
+are in controllers/marks.py.
 """
 
 import hashlib
@@ -55,6 +56,7 @@ class ResultsController:
                 )
             except ResultsRejected as exc:
                 raise SignalError(Signal.RESULTS_REJECTED, exc.reason.value) from exc
+            await self._check_issued(lab_id, header.exam_id, header.package_id, header.wave)
             same_wave = await self.session.scalar(
                 select(t.ResultsFile).where(
                     t.ResultsFile.exam_id == header.exam_id,
@@ -95,3 +97,11 @@ class ResultsController:
                 **payload.counts.model_dump(),
             )
         return receipt
+
+    async def _check_issued(self, lab_id: str, exam_id: str, package_id: str, wave: int) -> None:
+        """Signed by the lab is not enough: the package and wave must be ones we sent it."""
+        package = await self.session.get(t.Package, package_id)
+        if package is None or (package.exam_id, package.lab_id) != (exam_id, lab_id):
+            raise SignalError(Signal.RESULTS_REJECTED, "not a package issued to this lab")
+        if await self.session.get(t.ExamWave, (exam_id, lab_id, wave)) is None:
+            raise SignalError(Signal.RESULTS_REJECTED, "not a wave of this exam in this lab")

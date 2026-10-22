@@ -33,6 +33,8 @@ class Signal(StrEnum):
     RESULTS_TOO_LARGE = "results_too_large"
     RESULTS_REJECTED = "results_rejected"
     RESULTS_CONFLICT = "results_conflict"  # a different file for a wave already received
+    # results pages
+    MARKING_FAILED = "marking_failed"  # results refer to something the bank does not hold
     # health
     OK = "ok"
     NOT_READY = "not_ready"
