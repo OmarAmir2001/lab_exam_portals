@@ -1,15 +1,18 @@
 """Exams end to end at the distributor: labs, rosters, waves, per-lab sealed packages."""
 
+import io
+import zipfile
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from distributor.controllers.banks import BankController, UploadFiles
-from distributor.controllers.exams import ExamController, ExamError
+from distributor.controllers.exams import ExamController, ExamError, parse_roster
 from distributor.controllers.labs import LabController, LabError
 from distributor.controllers.recipes import RecipeController
 from distributor.models.repositories import SubjectRepo, UserRepo
 from exam_core.enums import QuestionType
 from exam_core.keys import KeyRole, generate_key_bundle
+from exam_core.limits import ImportLimits
 from exam_core.package import open_meta, open_pool, verify_package
 from exam_core.recipe import Recipe, RecipeRule
 from exam_core.wavecode import KdfParams
@@ -243,3 +246,36 @@ async def test_enrollment_rules(db, settings) -> None:
         assert await labs.enroll(
             other, other.signing_fingerprint, other.encryption_fingerprint, "t"
         )
+
+
+def _with_extra_entry(xlsx: bytes, name: str, data: bytes) -> bytes:
+    """The same workbook with one more file inside its zip (built at test time)."""
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(xlsx)) as source,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target,
+    ):
+        for item in source.infolist():
+            target.writestr(item, source.read(item))
+        target.writestr(name, data)
+    return out.getvalue()
+
+
+def test_roster_files_get_the_same_container_checks_as_question_files() -> None:
+    limits = ImportLimits()
+    good = roster_xlsx([("2026001", "A", 1)])
+    assert [r.student_id for r in parse_roster(good, limits)] == ["2026001"]
+
+    bomb = _with_extra_entry(
+        good, "xl/media/padding.bin", bytes(limits.xlsx_max_uncompressed_bytes + 1)
+    )
+    assert len(bomb) < limits.xlsx_max_bytes  # small on disk, huge unpacked
+    with pytest.raises(ExamError, match="too large when unpacked"):
+        parse_roster(bomb, limits)
+
+    macros = _with_extra_entry(good, "xl/vbaProject.bin", b"\x00")
+    with pytest.raises(ExamError, match="macros"):
+        parse_roster(macros, limits)
+
+    with pytest.raises(ExamError, match="not an Excel"):
+        parse_roster(b"PK\x03\x04 not really a zip", limits)

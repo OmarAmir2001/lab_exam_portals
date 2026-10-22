@@ -13,6 +13,7 @@ from typing import Any
 
 from exam_core.enums import ImageMediaType
 from exam_core.keys import PrivateKeyBundle
+from exam_core.limits import ImportLimits
 from exam_core.package import (
     ImageData,
     PackageMeta,
@@ -23,6 +24,7 @@ from exam_core.package import (
     seal_package,
 )
 from exam_core.recipe import PoolError, PoolIssue, PoolPlan, Recipe, build_pool, pool_overlap
+from exam_core.spreadsheet.parser import check_xlsx_container
 from exam_core.text import TextError, clean_text
 from exam_core.wavecode import generate_wave_code
 from openpyxl import load_workbook
@@ -69,10 +71,12 @@ class RosterRow:
     wave: int | None
 
 
-def parse_roster(xlsx: bytes, max_bytes: int) -> list[RosterRow]:
-    """Header row: student_id, name, wave (wave optional). Reports every bad row at once."""
-    if len(xlsx) > max_bytes:
-        raise ExamError(["the roster file is too large"])
+def parse_roster(xlsx: bytes, limits: ImportLimits) -> list[RosterRow]:
+    """Header row: student_id, name, wave (wave optional). Reports every bad row at once.
+    The file gets the same container checks as a question file before it is opened."""
+    problem = check_xlsx_container(xlsx, limits)
+    if problem is not None:
+        raise ExamError([problem.message])
     try:
         wb = load_workbook(io.BytesIO(xlsx), read_only=True, data_only=True)
     except Exception as exc:  # corrupt files raise many types; this is the file boundary
@@ -240,7 +244,7 @@ class ExamController:
             )
 
     async def import_roster(self, exam_id: str, lab_id: str, xlsx: bytes, actor: str) -> int:
-        rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.IMPORT_XLSX_MAX_BYTES)
+        rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.import_limits)
         async with self.session.begin():
             exams = ExamRepo(self.session)
             exam = await exams.get(exam_id, lock=True)

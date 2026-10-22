@@ -58,7 +58,9 @@ def _file_issue(code: IssueCode, message: str) -> Issue:
     return Issue(severity=IssueSeverity.ERROR, code=code, message=message)
 
 
-def _check_container(data: bytes, limits: ImportLimits) -> Issue | None:
+def check_xlsx_container(data: bytes, limits: ImportLimits) -> Issue | None:
+    """Before opening any uploaded .xlsx: size, a real workbook, no macros, bounded unpacked size
+    (an .xlsx is a zip, so a small file can unpack to gigabytes)."""
     if len(data) > limits.xlsx_max_bytes:
         return _file_issue(
             IssueCode.FILE_TOO_LARGE, f"the file is over {limits.xlsx_max_bytes} bytes"
@@ -94,7 +96,7 @@ def parse_question_file(
         result.images = read_images_zip(images_zip, limits)
         result.issues.extend(result.images.issues)
 
-    problem = _check_container(xlsx, limits)
+    problem = check_xlsx_container(xlsx, limits)
     if problem:
         result.issues.append(problem)
         return result
