@@ -1,15 +1,18 @@
-"""Subjects: bank overview, template download, upload -> report + preview -> approve."""
+"""Subjects: bank overview, template download, upload -> report + preview -> approve; retiring
+and deleting questions."""
 
 import uuid
 from typing import Annotated
 
 from exam_core.enums import Difficulty, IssueSeverity, QuestionType
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
+from fastapi import Path as PathParam
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.auth import SignedIn
 from distributor.controllers.banks import BankController, UploadFiles, public_question
+from distributor.controllers.lifecycle import LifecycleError, QuestionLifecycle
 from distributor.controllers.recipes import RecipeController
 from distributor.models import tables as t
 from distributor.models.repositories import SubjectRepo, end_read
@@ -20,6 +23,7 @@ from distributor.web.deps import (
     get_session,
     get_settings,
     owned_subject,
+    owned_subject_confirmed,
     require_csrf,
 )
 from distributor.web.templating import templates
@@ -226,28 +230,185 @@ async def discard_upload(
     )
 
 
+QUESTION_DONE = {
+    "password_confirmed": "Password confirmed. Press the button again to continue.",
+    "retired": "Question retired: it left the bank and new exams. Exams that used it still mark.",
+    "restored": "Question restored to the bank.",
+    "deleted": "Question deleted.",
+}
+QuestionIdPath = Annotated[str, PathParam(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
+async def _bank_page(
+    request: Request,
+    subject: t.Subject,
+    user: t.User,
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    retired: bool = False,
+    after: str = "",
+    offset: int = 0,
+    done: str = "",
+    error: str | None = None,
+) -> Response:
+    """The bank (current questions, paged) or the retired list, with usage per question."""
+    lifecycle = QuestionLifecycle(session)
+    more = False
+    if retired:
+        page = await lifecycle.retired(subject.id)
+    else:
+        rows = await BankController(session, settings).bank_page(subject, after, BANK_PAGE_SIZE + 1)
+        page, more = rows[:BANK_PAGE_SIZE], len(rows) > BANK_PAGE_SIZE
+    usage = await lifecycle.usage_report(subject.id, [r.id for r in page])
+    return templates.TemplateResponse(
+        request,
+        "bank_retired.html" if retired else "bank.html",
+        {
+            "user": user,
+            "subject": subject,
+            "questions": [(r, public_question(r)) for r in page],
+            "usage": usage,
+            "next_after": page[-1].id if more and page else None,
+            "offset": offset,
+            "done": QUESTION_DONE.get(done),
+            "error": error,
+        },
+        status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
+    )
+
+
 @router.get("/subjects/{code}/questions")
 async def bank(
     request: Request,
     after: str = Query("", max_length=64),
     offset: int = Query(0, ge=0, le=100_000),
+    done: str = Query("", max_length=32),
     subject: t.Subject = Depends(owned_subject),
     signed_in: SignedIn = Depends(current_user),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Response:
-    rows = await BankController(session, settings).bank_page(subject, after, BANK_PAGE_SIZE + 1)
-    page, more = rows[:BANK_PAGE_SIZE], len(rows) > BANK_PAGE_SIZE
-    return templates.TemplateResponse(
+    return await _bank_page(
+        request, subject, signed_in.user, session, settings, after=after, offset=offset, done=done
+    )
+
+
+@router.get("/subjects/{code}/questions/retired")
+async def retired_questions(
+    request: Request,
+    done: str = Query("", max_length=32),
+    subject: t.Subject = Depends(owned_subject),
+    signed_in: SignedIn = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return await _bank_page(
+        request, subject, signed_in.user, session, settings, retired=True, done=done
+    )
+
+
+async def _question_action(
+    request: Request,
+    action: str,
+    subject: t.Subject,
+    question_id: str,
+    user: t.User,
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    retired_page: bool,
+) -> Response:
+    lifecycle = QuestionLifecycle(session)
+    try:
+        if action == "retire":
+            await lifecycle.retire(subject, question_id, user.username)
+        elif action == "restore":
+            await lifecycle.restore(subject, question_id, user.username)
+        else:
+            await lifecycle.delete(subject, question_id, user.username)
+    except LifecycleError as exc:
+        return await _bank_page(
+            request, subject, user, session, settings, retired=retired_page, error=str(exc)
+        )
+    done = {"retire": "retired", "restore": "restored", "delete": "deleted"}[action]
+    back = f"/subjects/{subject.code}/questions" + ("/retired" if retired_page else "")
+    return RedirectResponse(f"{back}?done={done}", status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/subjects/{code}/questions/{question_id}/retire")
+async def retire_question(
+    request: Request,
+    question_id: QuestionIdPath,
+    subject: t.Subject = Depends(owned_subject_confirmed),
+    signed_in: SignedIn = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return await _question_action(
         request,
-        "bank.html",
-        {
-            "user": signed_in.user,
-            "subject": subject,
-            "questions": [(r, public_question(r)) for r in page],
-            "next_after": page[-1].id if more and page else None,
-            "offset": offset,
-        },
+        "retire",
+        subject,
+        question_id,
+        signed_in.user,
+        session,
+        settings,
+        retired_page=False,
+    )
+
+
+@router.post("/subjects/{code}/questions/{question_id}/restore")
+async def restore_question(
+    request: Request,
+    question_id: QuestionIdPath,
+    subject: t.Subject = Depends(owned_subject_confirmed),
+    signed_in: SignedIn = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return await _question_action(
+        request,
+        "restore",
+        subject,
+        question_id,
+        signed_in.user,
+        session,
+        settings,
+        retired_page=True,
+    )
+
+
+@router.post("/subjects/{code}/questions/{question_id}/delete")
+async def delete_question(
+    request: Request,
+    question_id: QuestionIdPath,
+    confirm: str = Form(""),
+    back_to: str = Form("bank"),
+    subject: t.Subject = Depends(owned_subject_confirmed),
+    signed_in: SignedIn = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    retired_page = back_to == "retired"
+    if confirm != "yes":
+        return await _bank_page(
+            request,
+            subject,
+            signed_in.user,
+            session,
+            settings,
+            retired=retired_page,
+            error="Tick the box to confirm the question is deleted for good.",
+        )
+    return await _question_action(
+        request,
+        "delete",
+        subject,
+        question_id,
+        signed_in.user,
+        session,
+        settings,
+        retired_page=retired_page,
     )
 
 

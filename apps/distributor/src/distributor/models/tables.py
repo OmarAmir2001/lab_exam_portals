@@ -165,7 +165,10 @@ class Question(Base):
     image_sha256: Mapped[str | None] = mapped_column(ForeignKey("images.sha256"), nullable=True)
     image_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     content_hash: Mapped[str] = mapped_column(String(64))  # unchanged re-import = no new version
+    # The live version. A retired question has none: its last version keeps retired_at and is
+    # hidden from the bank and from new exams, but stays for marking exams that used it.
     is_current: Mapped[bool] = mapped_column(Boolean)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     upload_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("uploads.id"), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _created()
@@ -228,6 +231,9 @@ class Exam(Base):
     valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[ExamStatus] = mapped_column(_enum(ExamStatus, "exam_status"))
     created_at: Mapped[datetime] = _created()
+    # first publish, never cleared: once labs could download it, the exam can't be deleted
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     __table_args__ = (
         CheckConstraint("duration_seconds > 0", name="ck_exams_duration"),
         CheckConstraint("valid_until > valid_from", name="ck_exams_window"),
@@ -303,6 +309,27 @@ class Package(Base):
     )
 
 
+class PackageQuestion(Base):
+    """Which question versions went into which package. The database refuses to delete a
+    version that is in any package: marks are computed against exactly that version."""
+
+    __tablename__ = "package_questions"
+    package_id: Mapped[str] = mapped_column(
+        ForeignKey("packages.id", ondelete="CASCADE"), primary_key=True
+    )
+    question_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["question_id", "version"],
+            ["questions.id", "questions.version"],
+            ondelete="RESTRICT",
+            name="fk_package_questions_question",
+        ),
+        Index("ix_package_questions_question", "question_id", "version"),
+    )
+
+
 class ResultsFile(Base):
     """A wave's sealed results as received from a master. Stored once; receipts are re-sent."""
 
@@ -310,7 +337,10 @@ class ResultsFile(Base):
     results_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id"))
     exam_id: Mapped[str] = mapped_column(String(64))
-    package_id: Mapped[str] = mapped_column(String(32))
+    # RESTRICT: a package (and so its exam) with results can never be deleted
+    package_id: Mapped[str] = mapped_column(
+        ForeignKey("packages.id", ondelete="RESTRICT", name="fk_results_files_package")
+    )
     wave: Mapped[int] = mapped_column(Integer)
     data: Mapped[bytes] = mapped_column(LargeBinary)
     sha256: Mapped[str] = mapped_column(String(64))

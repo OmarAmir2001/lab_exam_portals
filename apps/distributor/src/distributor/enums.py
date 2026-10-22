@@ -21,6 +21,7 @@ class ExamStatus(StrEnum):
     DRAFT = "draft"
     BUILT = "built"
     PUBLISHED = "published"
+    CANCELLED = "cancelled"  # published, then withdrawn before any results arrived
 
 
 class PackageStatus(StrEnum):
@@ -57,3 +58,10 @@ class AuditAction(StrEnum):
     RESULTS_EXPORTED = "results_exported"
     PASSWORD_CONFIRMED = "password_confirmed"  # noqa: S105 - an audit action name, not a secret
     PASSWORD_CONFIRM_FAILED = "password_confirm_failed"  # noqa: S105 - an audit action name
+    QUESTION_RETIRED = "question_retired"
+    QUESTION_RESTORED = "question_restored"
+    QUESTION_DELETED = "question_deleted"
+    EXAM_DELETED = "exam_deleted"
+    EXAM_CANCELLED = "exam_cancelled"
+    EXAM_ARCHIVED = "exam_archived"
+    EXAM_UNARCHIVED = "exam_unarchived"

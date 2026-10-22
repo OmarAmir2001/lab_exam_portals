@@ -1,0 +1,27 @@
+{# Under a question card: where it was used, and what can be done with it. Context: subject, row
+   (the Question row), uses (list of ExamUse), retired (bool). #}
+{% from "_ui.html" import icon, csrf with context %}
+<div class="flex flex-col gap-sm rounded-b-lg border border-t-0 border-border bg-surface-low px-md py-sm text-body-sm">
+  {% if uses %}
+  <p class="flex flex-wrap items-center gap-xs text-on-surface-variant">{{ icon("lock") }}Used in {{ uses|length }} exam{{ "s" if uses|length != 1 else "" }}:
+    {% for u in uses %}<span class="badge badge-neutral" dir="auto">{{ u.title }} · {{ u.status.value }}</span>{% endfor %}
+  </p>
+  <p class="text-label-md text-on-surface-variant">Students' marks depend on this question, so it can't be deleted. {% if not retired %}Retiring it removes it from the bank and from new exams; exams that used it still mark.{% endif %}</p>
+  {% else %}
+  <p class="text-on-surface-variant">Not used in any exam.</p>
+  {% endif %}
+  <div class="flex flex-wrap items-center gap-sm">
+    {% if retired %}
+    <form method="post" action="/subjects/{{ subject.code }}/questions/{{ row.id }}/restore">{{ csrf() }}<button type="submit" class="btn btn-secondary btn-sm">{{ icon("history") }}Restore to the bank</button></form>
+    {% else %}
+    <form method="post" action="/subjects/{{ subject.code }}/questions/{{ row.id }}/retire">{{ csrf() }}<button type="submit" class="btn btn-secondary btn-sm">{{ icon("lock_clock") }}Retire</button></form>
+    {% endif %}
+    {% if not uses %}
+    <form method="post" action="/subjects/{{ subject.code }}/questions/{{ row.id }}/delete" class="flex flex-wrap items-center gap-sm">
+      {{ csrf() }}<input type="hidden" name="back_to" value="{{ 'retired' if retired else 'bank' }}">
+      <label class="check text-label-md"><input type="checkbox" name="confirm" value="yes" required>Delete every version for good</label>
+      <button type="submit" class="btn btn-danger btn-sm">{{ icon("close") }}Delete</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

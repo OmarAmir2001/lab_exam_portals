@@ -1,7 +1,7 @@
 {% extends "admin/_layout.html" %}
 {% from "_ui.html" import icon, csrf, status_badge, alert with context %}
 {% block title %}{{ exam.title }} · Admin{% endblock %}
-{% block heading %}<span dir="auto">{{ exam.title }}</span> {{ status_badge(exam.status.value) }}{% endblock %}
+{% block heading %}<span dir="auto">{{ exam.title }}</span> {{ status_badge(exam.status.value) }}{% if impact.archived %} {{ status_badge("archived") }}{% endif %}{% endblock %}
 {% block content %}
 <div class="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
   <a class="btn btn-link" href="/admin/exams">{{ icon("arrow_back", cls="icon-directional") }}All exams</a>
@@ -69,6 +69,40 @@
       {% if results %}<ul class="flex flex-col gap-xs text-body-sm">{% for r in results %}{% set n = r.payload.counts %}<li class="flex items-center justify-between gap-xs"><span><span class="font-mono">{{ r.lab_id }}</span> · wave {{ r.wave }}</span><span class="badge badge-ok">{{ n.submitted }} submitted · {{ n.locked_by_timeout }} locked / {{ n.roster }}</span></li>{% endfor %}</ul>
       {% else %}<p class="text-body-sm text-on-surface-variant">None yet.</p>{% endif %}
       <a class="btn btn-secondary btn-sm mt-sm" href="/results/{{ exam.id }}">{{ icon("rule") }}Marks, roster check and CSV</a>
+    </section>
+    <section class="card flex flex-col gap-sm" aria-labelledby="life-h">
+      <h2 id="life-h" class="section-title">Remove or archive</h2>
+      <p class="text-body-sm text-on-surface-variant">{{ impact.labs }} lab{{ "s" if impact.labs != 1 }} · {{ impact.waves }} wave{{ "s" if impact.waves != 1 }} · {{ impact.students }} student{{ "s" if impact.students != 1 }} · {{ impact.packages }} package{{ "s" if impact.packages != 1 }} · {{ impact.results }} results file{{ "s" if impact.results != 1 }}</p>
+      {% if impact.archived %}
+        {{ alert("info", "Archived: hidden from the lists and read-only. Marks, CSV and disputes still work.", "history") }}
+        <form method="post" action="/admin/exams/{{ exam.id }}/unarchive">{{ csrf() }}<button type="submit" class="btn btn-secondary w-full">{{ icon("history") }}Restore from the archive</button></form>
+      {% else %}
+        {% if impact.can_delete %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/delete" class="flex flex-col gap-xs border-t border-border pt-sm">
+          {{ csrf() }}
+          <p class="text-body-sm">Never published, so no lab has it: it can be deleted with everything it owns.</p>
+          <label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>I understand this permanently removes the exam, {{ impact.students }} student{{ "s" if impact.students != 1 }} on its rosters, its wave codes and {{ impact.packages }} package{{ "s" if impact.packages != 1 }}.</label>
+          <button type="submit" class="btn btn-danger w-full">{{ icon("close") }}Delete exam</button>
+        </form>
+        {% else %}
+        <p class="text-body-sm text-on-surface-variant">{{ icon("lock") }} It was published, so lab masters may hold it: it can't be deleted.</p>
+        {% endif %}
+        {% if impact.can_cancel %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/cancel" class="flex flex-col gap-xs border-t border-border pt-sm">
+          {{ csrf() }}
+          <p class="text-body-sm">No results yet: cancel it so lab masters stop downloading it. Results that still arrive are kept.</p>
+          <label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>I understand the exam can't be published again (create a new one instead).</label>
+          <button type="submit" class="btn btn-danger w-full">{{ icon("stop_circle") }}Cancel exam</button>
+        </form>
+        {% endif %}
+        {% if impact.can_archive %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/archive" class="flex flex-col gap-xs border-t border-border pt-sm">
+          {{ csrf() }}
+          <p class="text-body-sm">Archive it when it's finished: hidden from the lists, read-only, results kept.</p>
+          <button type="submit" class="btn btn-secondary w-full">{{ icon("history") }}Archive exam</button>
+        </form>
+        {% endif %}
+      {% endif %}
     </section>
   </aside>
 </div>

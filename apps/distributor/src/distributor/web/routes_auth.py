@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.admin import AdminController, AdminError
 from distributor.controllers.auth import AuthController, SignedIn
+from distributor.enums import UserRole
 from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
@@ -134,24 +135,32 @@ async def confirm_page(
         "confirm_password.html",
         {
             "user": signed_in.user,
-            "section": "admin",
-            "next": safe_path(next, "/admin"),
+            "section": _section(signed_in),
+            "next": safe_path(next, _home(signed_in)),
             "minutes": settings.PASSWORD_CONFIRM_MINUTES,
         },
     )
+
+
+def _home(signed_in: SignedIn) -> str:
+    return "/admin" if signed_in.user.role is UserRole.ADMIN else "/subjects"
+
+
+def _section(signed_in: SignedIn) -> str:
+    return "admin" if signed_in.user.role is UserRole.ADMIN else "subjects"
 
 
 @router.post("/confirm-password")
 async def confirm_password(
     request: Request,
     password: str = Form(max_length=PASSWORD_MAX),
-    next: str = Form("/admin"),
+    next: str = Form(""),
     signed_in: SignedIn = Depends(require_csrf),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     passwords: Passwords = Depends(get_passwords),
 ) -> Response:
-    target = safe_path(next, "/admin")
+    target = safe_path(next, _home(signed_in))
     token = request.cookies.get(settings.SESSION_COOKIE_NAME, "")
     ip = request.client.host if request.client else "unknown"
     try:
@@ -168,7 +177,7 @@ async def confirm_password(
             "confirm_password.html",
             {
                 "user": signed_in.user,
-                "section": "admin",
+                "section": _section(signed_in),
                 "next": target,
                 "minutes": settings.PASSWORD_CONFIRM_MINUTES,
                 "signal": Signal.PASSWORD_WRONG,

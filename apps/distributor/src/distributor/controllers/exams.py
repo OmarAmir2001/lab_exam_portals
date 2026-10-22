@@ -28,6 +28,7 @@ from exam_core.spreadsheet.parser import check_xlsx_container
 from exam_core.text import TextError, clean_text
 from exam_core.wavecode import generate_wave_code
 from openpyxl import load_workbook
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.banks import public_question
@@ -252,6 +253,7 @@ class ExamController:
                 raise ExamError([f"lab {lab_id!r} is not part of exam {exam_id!r}"])
             if exam.status is ExamStatus.PUBLISHED:
                 raise ExamError(["the exam is published; rebuild is needed to change rosters"])
+            await self._check_changeable(exam)
             lab = await LabRepo(self.session).get(lab_id)
             if lab is None:  # cannot happen: exam_labs has a foreign key to labs
                 raise ExamError([f"no lab {lab_id!r}"])
@@ -283,6 +285,7 @@ class ExamController:
         exam = await exams.get(exam_id)
         if exam is None:
             raise ExamError([f"no exam {exam_id!r}"])
+        await self._check_changeable(exam)
         recipe_row = await self.session.get(t.Recipe, exam.recipe_id)
         subject = await self.session.get(t.Subject, exam.subject_id)
         if recipe_row is None or subject is None:  # cannot happen: foreign keys
@@ -419,14 +422,31 @@ class ExamController:
                 raise ExamError([f"no exam {exam_id!r}"])
             if exam.status is ExamStatus.PUBLISHED:
                 return 0
+            await self._check_changeable(exam)
             if exam.status is not ExamStatus.BUILT:
                 raise ExamError(["build the packages first (the roster changed since?)"])
             count = await PackageRepo(self.session).publish_exam(exam_id)
             exam.status = ExamStatus.PUBLISHED
+            exam.published_at = exam.published_at or datetime.now(UTC)  # first publish, kept
             await AuditRepo(self.session).record(
                 actor, AuditAction.PACKAGES_PUBLISHED, exam_id=exam_id, packages=count
             )
         return count
+
+    async def _check_changeable(self, exam: t.Exam) -> None:
+        """Rosters, packages and publishing are frozen once an exam is archived or cancelled, or
+        once any results have arrived (marks are matched to that roster and those packages)."""
+        if exam.archived_at is not None:
+            raise ExamError(["the exam is archived; restore it from the archive first"])
+        if exam.status is ExamStatus.CANCELLED:
+            raise ExamError(["the exam was cancelled; create a new exam instead"])
+        results = await self.session.scalar(
+            select(func.count()).where(t.ResultsFile.exam_id == exam.id)
+        )
+        if results:
+            raise ExamError(
+                ["results have arrived for this exam: its roster and packages are final"]
+            )
 
     async def wave_codes(self, exam_id: str, actor: str) -> list[tuple[str, int, str]]:
         async with self.session.begin():

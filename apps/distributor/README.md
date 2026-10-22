@@ -58,6 +58,18 @@ admin console). For each exam:
 - **CSV:** UTF-8 with a BOM for Excel; cells that a spreadsheet would run as formulas are
   neutralised; every export is audited.
 
+## Removing things (what the database allows)
+
+- `package_questions` links every package to the exact question versions in its pool, with a
+  RESTRICT foreign key: a version that went into a package can't be deleted, only **retired**
+  (no current version; hidden from the bank, recipe checks and new packages). Questions never used
+  can be deleted (every version).
+- `results_files.package_id` is a RESTRICT foreign key: an exam with results can't be deleted.
+- Exams: **delete** only if never published (`exams.published_at` is set on first publish and
+  never cleared); **cancel** a published exam with no results (its packages stop being listed;
+  results that still arrive are accepted); **archive** a published exam (hidden, read-only).
+  Rosters, builds and publishing are frozen once an exam is cancelled, archived or has results.
+
 ## Password re-check (web console)
 
 Showing wave codes, publishing, enrolling or revoking a lab, resetting a password, turning an

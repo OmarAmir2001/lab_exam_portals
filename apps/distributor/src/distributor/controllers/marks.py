@@ -178,10 +178,12 @@ class MarksController:
 
     # ---- the list ---------------------------------------------------------------------------
 
-    async def exams(self, user: t.User) -> list[tuple[t.Exam, str, int, int]]:
+    async def exams(
+        self, user: t.User, *, archived: bool = False
+    ) -> list[tuple[t.Exam, str, int, int]]:
         """(exam, subject, waves received, waves expected) for every exam this user may see."""
         exams = await ExamRepo(self.session).visible_to(
-            user.id, everything=user.role is UserRole.ADMIN
+            user.id, everything=user.role is UserRole.ADMIN, archived=archived
         )
         progress = await ResultsRepo(self.session).progress([e.id for e, _ in exams])
         await end_read(self.session)

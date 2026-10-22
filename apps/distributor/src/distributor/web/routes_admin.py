@@ -3,7 +3,7 @@ the doctors' pages; a doctor asking for any of these pages gets 404."""
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from exam_core.keys import PublicKeyBundle
@@ -16,18 +16,18 @@ from distributor.controllers.admin import AdminController, AdminError
 from distributor.controllers.auth import SignedIn
 from distributor.controllers.exams import ExamController, ExamError
 from distributor.controllers.labs import LabController, LabError
+from distributor.controllers.lifecycle import ExamLifecycle
 from distributor.enums import UserRole
 from distributor.keys import KeyFileError, load_distributor_keys
 from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
 from distributor.web.deps import (
-    PasswordConfirmRequired,
     current_user,
+    ensure_recent_password,
     get_passwords,
     get_session,
     get_settings,
-    referer_path,
     require_csrf,
 )
 from distributor.web.routes_subjects import read_limited
@@ -52,6 +52,14 @@ DONE = {
     "exam_created": "Exam created. Import a roster for each lab next.",
     "roster_imported": "Roster imported. Build the packages again before publishing.",
     "published": "Packages published: masters pick them up on their next sync.",
+    "exam_deleted": "Exam deleted, with its labs, rosters, wave codes and packages.",
+    "exam_cancelled": (
+        "Exam cancelled: lab masters can no longer download it. Results that still arrive are kept."
+    ),
+    "exam_archived": (
+        "Exam archived: hidden from the lists and read-only. Its results stay available."
+    ),
+    "exam_unarchived": "Exam restored from the archive.",
 }
 
 
@@ -72,9 +80,7 @@ async def admin_confirmed(
 ) -> SignedIn:
     """Sensitive actions: the coordinator re-entered their password in the last few minutes.
     Checked after the admin check, so doctors still get "not found", never a password prompt."""
-    window = datetime.now(UTC) - timedelta(minutes=settings.PASSWORD_CONFIRM_MINUTES)
-    if not signed_in.confirmed_since(window):
-        raise PasswordConfirmRequired(referer_path(request, "/admin"))
+    ensure_recent_password(request, signed_in, settings, "/admin")
     return signed_in
 
 
@@ -366,18 +372,27 @@ async def revoke_lab(
 # ---- exams ------------------------------------------------------------------------------------
 
 
-def _exams_ctx(c: AdminController) -> Callable[[], Awaitable[dict[str, Any]]]:
+def _exams_ctx(
+    c: AdminController, archived: bool = False
+) -> Callable[[], Awaitable[dict[str, Any]]]:
     async def build() -> dict[str, Any]:
-        return {"exams": await c.exams(), **(await c.exam_form_choices())}
+        return {
+            "exams": await c.exams(archived=archived),
+            "archived": archived,
+            **(await c.exam_form_choices()),
+        }
 
     return build
 
 
 @router.get("/exams")
 async def exams(
-    request: Request, signed_in: SignedIn = Depends(admin), c: AdminController = Depends(controller)
+    request: Request,
+    archived: bool = Query(False),
+    signed_in: SignedIn = Depends(admin),
+    c: AdminController = Depends(controller),
 ) -> Response:
-    return await _page(request, "admin/exams.html", signed_in, "exams", _exams_ctx(c))
+    return await _page(request, "admin/exams.html", signed_in, "exams", _exams_ctx(c, archived))
 
 
 def _local(value: str, settings: Settings) -> datetime:
@@ -539,6 +554,78 @@ async def publish(
             error=_error_text(exc),
         )
     return _done(f"/admin/exams/{exam_id}", "published")
+
+
+def _confirmed_by_checkbox(confirm: str) -> None:
+    """Deleting and cancelling need the "I understand" box ticked (checked here, not just in the
+    browser: it works without scripts and can't be skipped)."""
+    if confirm != "yes":
+        raise AdminError("tick the box to confirm you understand what this removes")
+
+
+@router.post("/exams/{exam_id}/delete")
+async def delete_exam(
+    request: Request,
+    exam_id: str,
+    confirm: str = Form(""),
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        _confirmed_by_checkbox(confirm)
+        await ExamLifecycle(session).delete(exam_id, signed_in.user.username)
+    except EXPECTED as exc:
+        return await _page(
+            request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id), error=str(exc)
+        )
+    return _done("/admin/exams", "exam_deleted")
+
+
+@router.post("/exams/{exam_id}/cancel")
+async def cancel_exam(
+    request: Request,
+    exam_id: str,
+    confirm: str = Form(""),
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        _confirmed_by_checkbox(confirm)
+        await ExamLifecycle(session).cancel(exam_id, signed_in.user.username)
+    except EXPECTED as exc:
+        return await _page(
+            request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id), error=str(exc)
+        )
+    return _done(f"/admin/exams/{exam_id}", "exam_cancelled")
+
+
+@router.post("/exams/{exam_id}/archive")
+async def archive_exam(
+    request: Request,
+    exam_id: str,
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        await ExamLifecycle(session).archive(exam_id, signed_in.user.username)
+    except EXPECTED as exc:
+        return await _page(
+            request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id), error=str(exc)
+        )
+    return _done(f"/admin/exams/{exam_id}", "exam_archived")
+
+
+@router.post("/exams/{exam_id}/unarchive")
+async def unarchive_exam(
+    exam_id: str,
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await ExamLifecycle(session).unarchive(exam_id, signed_in.user.username)
+    return _done(f"/admin/exams/{exam_id}", "exam_unarchived")
 
 
 @router.post("/exams/{exam_id}/wave-codes")

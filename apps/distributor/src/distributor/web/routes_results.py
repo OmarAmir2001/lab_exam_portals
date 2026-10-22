@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,11 +28,14 @@ def _page(request: Request, name: str, signed_in: SignedIn, **context: object) -
 @router.get("")
 async def results_list(
     request: Request,
+    archived: bool = Query(False),
     signed_in: SignedIn = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    exams = await MarksController(session).exams(signed_in.user)
-    return _page(request, "results.html", signed_in, exams=exams, now=datetime.now(UTC))
+    exams = await MarksController(session).exams(signed_in.user, archived=archived)
+    return _page(
+        request, "results.html", signed_in, exams=exams, archived=archived, now=datetime.now(UTC)
+    )
 
 
 @router.get("/{exam_id}")

@@ -5,7 +5,8 @@
 {% block content %}
 <div class="grid gap-lg lg:grid-cols-12">
   <section class="card lg:col-span-7" aria-labelledby="list-h">
-    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("quiz", cls="text-primary-container") }}All exams</h2></div>
+    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("quiz", cls="text-primary-container") }}{{ "Archived exams" if archived else "All exams" }}</h2>
+      <a class="btn btn-link" href="/admin/exams{{ '' if archived else '?archived=true' }}">{{ icon("history") }}{{ "Back to current exams" if archived else "Show archived exams" }}</a></div>
     {% if exams %}
     <table class="table">
       <thead><tr><th scope="col">Exam</th><th scope="col">Subject</th><th scope="col">Window ({{ timezone_name }})</th><th scope="col">Status</th></tr></thead>
@@ -16,7 +17,7 @@
           <td>{{ status_badge(e.status.value) }}</td></tr>
       {% endfor %}</tbody>
     </table>
-    {% else %}<p class="text-body-md text-on-surface-variant">No exams yet.</p>{% endif %}
+    {% else %}<p class="text-body-md text-on-surface-variant">{{ "No archived exams." if archived else "No exams yet." }}</p>{% endif %}
   </section>
   <section class="card lg:col-span-5" aria-labelledby="new-h">
     <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("add", cls="text-primary-container") }}New exam</h2></div>

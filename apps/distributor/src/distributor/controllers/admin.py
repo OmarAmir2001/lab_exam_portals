@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from distributor.controllers.lifecycle import ExamLifecycle
 from distributor.enums import AuditAction, UserRole
 from distributor.models import tables as t
 from distributor.models.repositories import (
@@ -223,8 +224,8 @@ class AdminController:
         await end_read(self.session)
         return {"subjects": [s for s, _, _ in subjects], "recipes": recipes, "labs": labs}
 
-    async def exams(self) -> list[tuple[t.Exam, str, str]]:
-        rows = await ExamRepo(self.session).list_with_subjects()
+    async def exams(self, *, archived: bool = False) -> list[tuple[t.Exam, str, str]]:
+        rows = await ExamRepo(self.session).list_with_subjects(archived=archived)
         await end_read(self.session)
         return rows
 
@@ -242,9 +243,11 @@ class AdminController:
             for lab_id, _, _ in labs
         }
         results = await ResultsRepo(self.session).for_exam(exam_id)
+        impact = await ExamLifecycle(self.session).impact_of(exam)
         await end_read(self.session)
         return {
             "exam": exam,
+            "impact": impact,
             "subject": subject,
             "recipe": recipe,
             "labs": [

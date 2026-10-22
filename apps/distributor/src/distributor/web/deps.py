@@ -1,7 +1,7 @@
 """Shared dependencies: settings, DB session, the signed-in user, CSRF, owned subjects."""
 
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, Request
@@ -69,6 +69,15 @@ def referer_path(request: Request, default: str) -> str:
     return safe_path(path, default)
 
 
+def ensure_recent_password(
+    request: Request, signed_in: SignedIn, settings: Settings, default_back: str
+) -> None:
+    """Sensitive actions: the person re-entered their password in the last few minutes."""
+    window = datetime.now(UTC) - timedelta(minutes=settings.PASSWORD_CONFIRM_MINUTES)
+    if not signed_in.confirmed_since(window):
+        raise PasswordConfirmRequired(referer_path(request, default_back))
+
+
 async def require_csrf(request: Request, signed_in: SignedIn = Depends(current_user)) -> SignedIn:
     given = request.headers.get(CSRF_HEADER)
     if given is None:
@@ -91,4 +100,16 @@ async def owned_subject(
     await end_read(session)
     if subject is None:
         raise SignalError(Signal.NOT_FOUND)
+    return subject
+
+
+async def owned_subject_confirmed(
+    request: Request,
+    subject: t.Subject = Depends(owned_subject),
+    signed_in: SignedIn = Depends(require_csrf),
+    settings: Settings = Depends(get_settings),
+) -> t.Subject:
+    """A doctor's sensitive action on their own subject: ownership first (others get 404, never
+    a password prompt), then a recent password re-check."""
+    ensure_recent_password(request, signed_in, settings, f"/subjects/{subject.code}/questions")
     return subject

@@ -467,11 +467,13 @@ class NonceRepo(_Repo):
 
 
 class ExamRepo(_Repo):
-    async def list_with_subjects(self) -> list[tuple[t.Exam, str, str]]:
+    async def list_with_subjects(self, *, archived: bool = False) -> list[tuple[t.Exam, str, str]]:
+        """Active exams, or (archived=True) only the archived ones."""
         stmt = (
             select(t.Exam, t.Subject.code, t.Recipe.name)
             .join(t.Subject, t.Subject.id == t.Exam.subject_id)
             .join(t.Recipe, t.Recipe.id == t.Exam.recipe_id)
+            .where(t.Exam.archived_at.is_not(None) if archived else t.Exam.archived_at.is_(None))
             .order_by(t.Exam.valid_from.desc())
         )
         return [(r[0], r[1], r[2]) for r in (await self.session.execute(stmt)).all()]
@@ -603,11 +605,15 @@ class ExamRepo(_Repo):
         )
         return list((await self.session.scalars(stmt)).all())
 
-    async def visible_to(self, user_id: uuid.UUID, *, everything: bool) -> list[tuple[t.Exam, str]]:
-        """(exam, subject code): every exam for a coordinator, own subjects' exams for a doctor."""
+    async def visible_to(
+        self, user_id: uuid.UUID, *, everything: bool, archived: bool = False
+    ) -> list[tuple[t.Exam, str]]:
+        """(exam, subject code): every exam for a coordinator, own subjects' exams for a doctor;
+        active exams, or (archived=True) only the archived ones."""
         stmt = (
             select(t.Exam, t.Subject.code)
             .join(t.Subject, t.Subject.id == t.Exam.subject_id)
+            .where(t.Exam.archived_at.is_not(None) if archived else t.Exam.archived_at.is_(None))
             .order_by(t.Exam.valid_from.desc())
         )
         if not everything:
@@ -639,7 +645,15 @@ class PackageRepo(_Repo):
         await self.session.flush()
 
     async def add(self, **fields: Any) -> None:
-        self.session.add(t.Package(status=PackageStatus.BUILT, **fields))
+        """A built package, and a link to every question version in its pool (which keeps those
+        versions from being deleted while the package exists)."""
+        package = t.Package(status=PackageStatus.BUILT, **fields)
+        self.session.add(package)
+        await self.session.flush()
+        self.session.add_all(
+            t.PackageQuestion(package_id=package.id, question_id=qid, version=version)
+            for qid, version in {(q, v) for q, v in package.question_refs}
+        )
         await self.session.flush()
 
     async def current_for_exam(self, exam_id: str) -> list[t.Package]:
