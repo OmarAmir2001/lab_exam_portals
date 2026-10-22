@@ -444,7 +444,9 @@ def access_doc(seeded: dict, publics: dict) -> str:
         "",
         "| Username | Role | Subjects | How to use it |",
         "|---|---|---|---|",
-        "| `coordinator` | admin | - | admin tasks are the `distributor-admin` CLI (not the web) |",
+        "| `coordinator` | admin | - | web Admin console at http://localhost:8000/admin (or the "
+        "`distributor-admin` CLI). Sensitive actions (publish, wave codes, ...) ask for this "
+        "password again |",
         "| `dr.amal` | doctor | CS101 | 48 approved questions; one **pending upload with 5 mistakes** to review; recipes *Midterm* and *Quick check* (approved) |",
         "| `dr.omar` | doctor | IS201 | 48 approved questions; recipe *Quiz 1* (draft: try *Check* and *Approve*) |",
         "| `dr.sara` | doctor | CS101, IS201 | sees both subjects |",
