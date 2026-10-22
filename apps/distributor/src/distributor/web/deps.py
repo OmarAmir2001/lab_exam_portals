@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,13 +60,23 @@ class PasswordConfirmRequired(Exception):
         self.back = back
 
 
-def referer_path(request: Request, default: str) -> str:
-    """The page a form was posted from, if it is on this site; otherwise `default`."""
-    referer = urlsplit(request.headers.get("referer", ""))
-    if referer.netloc != request.headers.get("host"):
-        return default
-    path = referer.path + (f"?{referer.query}" if referer.query else "")
-    return safe_path(path, default)
+def page_for_action(path: str, default: str) -> str:
+    """The page a sensitive action belongs to, for returning after the password check.
+
+    Always a page that can be opened: not the page the form was on, which may be another
+    action's result (after "Build packages" the address is .../build, which only accepts a form
+    and would answer "Method Not Allowed"). Derived from our own route, never from the browser.
+    """
+    parts = path.strip("/").split("/")
+    if parts[:2] == ["admin", "exams"] and len(parts) >= 3:
+        back = f"/admin/exams/{parts[2]}"
+    elif parts[0] == "admin" and len(parts) >= 2:
+        back = f"/admin/{parts[1]}"  # labs, users, subjects, settings
+    elif parts[0] == "subjects" and len(parts) >= 5 and parts[2] == "questions":
+        back = f"/subjects/{parts[1]}/questions" + ("/retired" if parts[-1] == "restore" else "")
+    else:
+        back = default
+    return safe_path(back, default)
 
 
 def ensure_recent_password(
@@ -75,7 +85,7 @@ def ensure_recent_password(
     """Sensitive actions: the person re-entered their password in the last few minutes."""
     window = datetime.now(UTC) - timedelta(minutes=settings.PASSWORD_CONFIRM_MINUTES)
     if not signed_in.confirmed_since(window):
-        raise PasswordConfirmRequired(referer_path(request, default_back))
+        raise PasswordConfirmRequired(page_for_action(request.url.path, default_back))
 
 
 async def require_csrf(request: Request, signed_in: SignedIn = Depends(current_user)) -> SignedIn:
