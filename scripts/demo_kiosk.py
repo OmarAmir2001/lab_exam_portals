@@ -26,7 +26,9 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
         writer.close()
 
 
-async def _serve(listen: int, portal_host: str, portal_port: int, pc: str) -> None:
+async def relay(listen: int, portal_host: str, portal_port: int, pc: str) -> None:
+    """Serve the relay until cancelled (also used by demo_up.py)."""
+
     async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter) -> None:
         try:
             master_r, master_w = await asyncio.open_connection(
@@ -39,7 +41,6 @@ async def _serve(listen: int, portal_host: str, portal_port: int, pc: str) -> No
         await asyncio.gather(_pipe(client_r, master_w), _pipe(master_r, client_w))
 
     server = await asyncio.start_server(handle, "127.0.0.1", listen)
-    print(f"kiosk for PC {pc}: open http://127.0.0.1:{listen}/  (Ctrl+C to stop)")
     async with server:
         await server.serve_forever()
 
@@ -51,8 +52,9 @@ def main() -> None:
     parser.add_argument("--listen", type=int, default=28011, help="local port for the browser")
     args = parser.parse_args()
     host, _, port = args.portal.rpartition(":")
+    print(f"kiosk for PC {args.pc}: open http://127.0.0.1:{args.listen}/  (Ctrl+C to stop)")
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(_serve(args.listen, host, int(port), args.pc))
+        asyncio.run(relay(args.listen, host, int(port), args.pc))
 
 
 if __name__ == "__main__":
