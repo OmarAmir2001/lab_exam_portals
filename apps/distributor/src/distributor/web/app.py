@@ -1,9 +1,12 @@
 """The doctors' web app (Jinja2 + HTMX). Restricted to the institute network by settings."""
 
+import asyncio
+import contextlib
 import ipaddress
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request, status
@@ -11,6 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from distributor.controllers.retention import run_auto_purge
 from distributor.db import open_database
 from distributor.security import Passwords
 from distributor.settings import Settings
@@ -42,6 +46,17 @@ _STATUS_FOR = {
     Signal.UPLOAD_TOO_LARGE: status.HTTP_413_CONTENT_TOO_LARGE,
     Signal.MARKING_FAILED: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
+
+
+async def _retention_loop(app: FastAPI, settings: Settings) -> None:
+    """Checks for results past their retention period. Removes nothing unless the coordinator
+    switched automatic removal on (see controllers/retention.py)."""
+    while True:
+        await asyncio.sleep(settings.RETENTION_CHECK_MINUTES * 60)
+        try:
+            await run_auto_purge(app.state.db, datetime.now(UTC))
+        except Exception:  # keep checking; the next pass retries
+            logger.exception("retention.check_failed")
 
 
 class GuardMiddleware(BaseHTTPMiddleware):
@@ -94,7 +109,11 @@ def create_web_app(settings: Settings) -> FastAPI:
     async def lifespan(app: FastAPI):
         if getattr(app.state, "db", None) is None:  # tests may inject their own
             app.state.db = open_database(settings)
+        retention = asyncio.create_task(_retention_loop(app, settings))
         yield
+        retention.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await retention
         await app.state.db.close()
 
     app = FastAPI(

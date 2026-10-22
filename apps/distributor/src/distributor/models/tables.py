@@ -358,6 +358,17 @@ class SyncNonce(Base):
     __table_args__ = (Index("ix_sync_nonces_seen_at", "seen_at"),)
 
 
+class SystemSetting(Base):
+    """Settings the coordinator changes from the web console (not deployment settings, which
+    live in .env). One row per setting; the value is validated by its controller."""
+
+    __tablename__ = "system_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str] = mapped_column(String(64))
+
+
 class AuditEntry(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

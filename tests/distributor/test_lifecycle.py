@@ -71,7 +71,15 @@ async def _fake_results(db) -> None:
                 wave=1,
                 data=b"x",
                 sha256="0" * 64,
-                payload={},
+                payload={
+                    "counts": {
+                        "roster": 2,
+                        "checked_in": 0,
+                        "submitted": 0,
+                        "locked_by_timeout": 0,
+                    },
+                    "students": [],
+                },
                 receipt=b"r",
             )
         )

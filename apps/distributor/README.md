@@ -70,6 +70,17 @@ admin console). For each exam:
   results that still arrive are accepted); **archive** a published exam (hidden, read-only).
   Rosters, builds and publishing are frozen once an exam is cancelled, archived or has results.
 
+## Results retention (Admin console → Settings)
+
+The coordinator sets how long results are kept after an exam's window ends (stored in
+`system_settings`; empty = forever, the default). Only **archived** exams past the period can be
+purged: by hand from the exam page (password, ticked box, exam ID typed), or automatically if the
+coordinator turns that on (off by default). distributor-web checks every
+`DISTRIBUTOR_RETENTION_CHECK_MINUTES` under a Postgres advisory lock, so several processes never
+purge at once. A purge deletes the exam, rosters, waves, wave codes, packages and results; one
+audit line keeps the exam ID, title, counts and actor (no student data). **Backups:** keep them no
+longer than the retention period, or the data outlives it there.
+
 ## Password re-check (web console)
 
 Showing wave codes, publishing, enrolling or revoking a lab, resetting a password, turning an

@@ -1,0 +1,37 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, csrf, alert with context %}
+{% block title %}Settings · Admin{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block content %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card flex flex-col gap-md lg:col-span-7" aria-labelledby="ret-h">
+    <div class="flex flex-col gap-xs">
+      <h2 id="ret-h" class="section-title">Results retention</h2>
+      <p class="text-body-sm text-on-surface-variant">How long an exam's results (and its rosters) are kept after the exam ends. Only <strong>archived</strong> exams can be removed, and only once this period has passed. Leave it empty to keep results forever.</p>
+    </div>
+    <form method="post" action="/admin/settings" class="flex flex-col gap-md">
+      {{ csrf() }}
+      <div class="field">
+        <label class="label" for="days">Keep results for (days)</label>
+        <input class="input max-w-form" id="days" name="retention_days" type="number" inputmode="numeric" min="{{ min_days }}" max="{{ max_days }}" value="{{ policy.days if policy.days is not none else '' }}" placeholder="Keep forever" aria-describedby="days-help">
+        <p class="help" id="days-help">{{ min_days }} to {{ max_days }} days, counted from the end of the exam window. Empty: keep forever (nothing can be removed).</p>
+      </div>
+      <label class="check text-body-sm"><input type="checkbox" name="auto_purge" value="yes" {% if policy.auto_purge %}checked{% endif %}>Remove automatically when the period passes (archived exams only). Off: you remove each exam yourself from its page.</label>
+      {{ alert("warn", "Removal is permanent. Database backups keep a copy until they age out: match your backup schedule to this period.") }}
+      <div><button type="submit" class="btn btn-primary">{{ icon("check") }}Save</button></div>
+    </form>
+    {% if policy.updated_by %}<p class="help">Last changed by <span class="font-mono">{{ policy.updated_by }}</span> on {{ policy.updated_at|local }} ({{ timezone_name }}).</p>{% endif %}
+  </section>
+  <section class="card flex flex-col gap-sm lg:col-span-5" aria-labelledby="due-h">
+    <h2 id="due-h" class="section-title">Due for removal</h2>
+    {% if policy.days is none %}
+      <p class="text-body-sm text-on-surface-variant">No retention period: nothing is ever removed.</p>
+    {% elif due %}
+      <p class="text-body-sm text-on-surface-variant">{{ "Removed automatically on the next check." if policy.auto_purge else "Open an exam to remove it." }}</p>
+      <ul class="flex flex-col gap-xs text-body-sm">{% for d in due %}<li class="flex items-center justify-between gap-sm"><a class="text-secondary hover:underline" href="/admin/exams/{{ d.exam.id }}" dir="auto">{{ d.exam.title }}</a><span class="font-mono text-label-md">{{ d.exam.id }} · kept until {{ d.kept_until|local("%Y-%m-%d") }}</span></li>{% endfor %}</ul>
+    {% else %}
+      <p class="text-body-sm text-on-surface-variant">No archived exam has passed the retention period.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

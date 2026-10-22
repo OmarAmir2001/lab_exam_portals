@@ -8,11 +8,13 @@ read models for its pages. Every change is audited with the acting coordinator's
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.lifecycle import ExamLifecycle
+from distributor.controllers.retention import RetentionController, kept_until
 from distributor.enums import AuditAction, UserRole
 from distributor.models import tables as t
 from distributor.models.repositories import (
@@ -244,10 +246,14 @@ class AdminController:
         }
         results = await ResultsRepo(self.session).for_exam(exam_id)
         impact = await ExamLifecycle(self.session).impact_of(exam)
+        retention = await RetentionController(self.session).read_policy()
         await end_read(self.session)
         return {
             "exam": exam,
             "impact": impact,
+            "retention": retention,
+            "kept_until": kept_until(exam, retention),
+            "now_utc": datetime.now(UTC),
             "subject": subject,
             "recipe": recipe,
             "labs": [

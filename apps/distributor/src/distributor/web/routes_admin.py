@@ -3,7 +3,7 @@ the doctors' pages; a doctor asking for any of these pages gets 404."""
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from exam_core.keys import PublicKeyBundle
@@ -17,6 +17,11 @@ from distributor.controllers.auth import SignedIn
 from distributor.controllers.exams import ExamController, ExamError
 from distributor.controllers.labs import LabController, LabError
 from distributor.controllers.lifecycle import ExamLifecycle
+from distributor.controllers.retention import (
+    MAX_RETENTION_DAYS,
+    MIN_RETENTION_DAYS,
+    RetentionController,
+)
 from distributor.enums import UserRole
 from distributor.keys import KeyFileError, load_distributor_keys
 from distributor.security import Passwords
@@ -60,6 +65,8 @@ DONE = {
         "Exam archived: hidden from the lists and read-only. Its results stay available."
     ),
     "exam_unarchived": "Exam restored from the archive.",
+    "exam_purged": "Exam and its results permanently removed. One audit line records it.",
+    "retention_saved": "Retention settings saved.",
 }
 
 
@@ -626,6 +633,81 @@ async def unarchive_exam(
 ) -> Response:
     await ExamLifecycle(session).unarchive(exam_id, signed_in.user.username)
     return _done(f"/admin/exams/{exam_id}", "exam_unarchived")
+
+
+@router.post("/exams/{exam_id}/purge")
+async def purge_exam(
+    request: Request,
+    exam_id: str,
+    confirm: str = Form(""),
+    typed_id: str = Form("", max_length=64),
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        _confirmed_by_checkbox(confirm)
+        await RetentionController(session).purge(
+            exam_id, signed_in.user.username, datetime.now(UTC), typed_id
+        )
+    except EXPECTED as exc:
+        return await _page(
+            request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id), error=str(exc)
+        )
+    return _done("/admin/exams", "exam_purged")
+
+
+def _settings_ctx(session: AsyncSession) -> Callable[[], Awaitable[dict[str, Any]]]:
+    async def build() -> dict[str, Any]:
+        retention = RetentionController(session)
+        policy = await retention.policy()
+        return {
+            "policy": policy,
+            "due": await retention.due(datetime.now(UTC)),
+            "min_days": MIN_RETENTION_DAYS,
+            "max_days": MAX_RETENTION_DAYS,
+        }
+
+    return build
+
+
+@router.get("/settings")
+async def settings_page(
+    request: Request,
+    signed_in: SignedIn = Depends(admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    return await _page(
+        request, "admin/settings.html", signed_in, "settings", _settings_ctx(session)
+    )
+
+
+@router.post("/settings")
+async def save_settings(
+    request: Request,
+    retention_days: str = Form("", max_length=8),
+    auto_purge: str = Form(""),
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    try:
+        days = int(retention_days) if retention_days.strip() else None
+    except ValueError:
+        days = -1  # refused below with the range in the message
+    try:
+        await RetentionController(session).set_policy(
+            signed_in.user.username, days, auto_purge == "yes"
+        )
+    except EXPECTED as exc:
+        return await _page(
+            request,
+            "admin/settings.html",
+            signed_in,
+            "settings",
+            _settings_ctx(session),
+            error=str(exc),
+        )
+    return _done("/admin/settings", "retention_saved")
 
 
 @router.post("/exams/{exam_id}/wave-codes")
