@@ -43,11 +43,15 @@ def option_letter(question: Any, index: int) -> str:
     return letters[index] if index < len(letters) else str(index + 1)
 
 
-def _safe_next(value: str | None) -> str:
-    """Only same-site relative paths are allowed after sign-in (no open redirects)."""
+def safe_path(value: str | None, default: str) -> str:
+    """Only same-site relative paths are allowed as redirect targets (no open redirects)."""
     if value and re.fullmatch(r"/[A-Za-z0-9/_\-.?=&%]*", value) and not value.startswith("//"):
         return value
-    return "/subjects"
+    return default
+
+
+def _safe_next(value: str | None) -> str:
+    return safe_path(value, "/subjects")
 
 
 templates = Jinja2Templates(directory=TEMPLATES_DIR)

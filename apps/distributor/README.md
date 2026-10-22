@@ -58,6 +58,14 @@ admin console). For each exam:
 - **CSV:** UTF-8 with a BOM for Excel; cells that a spreadsheet would run as formulas are
   neutralised; every export is audited.
 
+## Password re-check (web console)
+
+Showing wave codes, publishing, enrolling or revoking a lab, resetting a password, turning an
+account on or off and changing subject owners require the coordinator to have re-entered their
+password within `DISTRIBUTOR_PASSWORD_CONFIRM_MINUTES` (default 5). Failures share the sign-in
+lockout; reaching the limit ends the session. Confirmations and failures are audited. The CLI is
+not affected (it runs on the server, by someone with shell access).
+
 ## The coordinator's flow (CLI)
 
 ```bash

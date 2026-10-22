@@ -118,6 +118,11 @@ class SessionRepo(_Repo):
     async def delete(self, token_hash: str) -> None:
         await self.session.execute(delete(t.Session).where(t.Session.token_hash == token_hash))
 
+    async def confirm(self, token_hash: str, at: datetime) -> None:
+        await self.session.execute(
+            update(t.Session).where(t.Session.token_hash == token_hash).values(confirmed_at=at)
+        )
+
     async def delete_for_user(self, user_id: uuid.UUID) -> None:
         """Sign a user out everywhere (deactivated, or password reset)."""
         await self.session.execute(delete(t.Session).where(t.Session.user_id == user_id))

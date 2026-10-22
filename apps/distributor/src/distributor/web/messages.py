@@ -4,6 +4,10 @@ from distributor.signals import Signal
 
 MESSAGES: dict[Signal, str] = {
     Signal.BAD_CREDENTIALS: "Wrong username or password.",
+    Signal.PASSWORD_WRONG: (
+        "That password is wrong. After a few wrong tries you are signed out and sign-in is "
+        "locked for a while."
+    ),
     Signal.TOO_MANY_ATTEMPTS: "Too many failed sign-ins. Wait 15 minutes and try again.",
     Signal.NOT_SIGNED_IN: "Please sign in.",
     Signal.CSRF_FAILED: "This form expired. Reload the page and try again.",

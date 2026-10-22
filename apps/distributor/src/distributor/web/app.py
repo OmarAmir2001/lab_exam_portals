@@ -4,7 +4,7 @@ import ipaddress
 import logging
 import uuid
 from contextlib import asynccontextmanager
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
@@ -23,7 +23,7 @@ from distributor.web import (
     routes_results,
     routes_subjects,
 )
-from distributor.web.deps import LoginRequired
+from distributor.web.deps import LoginRequired, PasswordConfirmRequired
 from distributor.web.messages import message
 from distributor.web.templating import STATIC_DIR, templates
 
@@ -125,6 +125,12 @@ def create_web_app(settings: Settings) -> FastAPI:
     @app.exception_handler(LoginRequired)
     async def _login(request: Request, exc: LoginRequired) -> Response:
         return RedirectResponse(f"/login?next={exc.next_path}", status.HTTP_303_SEE_OTHER)
+
+    @app.exception_handler(PasswordConfirmRequired)
+    async def _confirm(request: Request, exc: PasswordConfirmRequired) -> Response:
+        return RedirectResponse(
+            f"/confirm-password?next={quote(exc.back, safe='/')}", status.HTTP_303_SEE_OTHER
+        )
 
     @app.exception_handler(SignalError)
     async def _signal(request: Request, exc: SignalError) -> Response:

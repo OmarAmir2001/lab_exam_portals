@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import RedirectResponse, Response
@@ -16,7 +17,7 @@ from distributor.web.deps import (
     get_settings,
     require_csrf,
 )
-from distributor.web.templating import safe_next, templates
+from distributor.web.templating import safe_next, safe_path, templates
 
 router = APIRouter(tags=["Sign-in"])
 
@@ -119,3 +120,65 @@ async def change_password(
         {"user": signed_in.user, "section": "account", "error": error, "changed": error is None},
         status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
     )
+
+
+@router.get("/confirm-password")
+async def confirm_page(
+    request: Request,
+    next: str | None = None,
+    signed_in: SignedIn = Depends(current_user),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return templates.TemplateResponse(
+        request,
+        "confirm_password.html",
+        {
+            "user": signed_in.user,
+            "section": "admin",
+            "next": safe_path(next, "/admin"),
+            "minutes": settings.PASSWORD_CONFIRM_MINUTES,
+        },
+    )
+
+
+@router.post("/confirm-password")
+async def confirm_password(
+    request: Request,
+    password: str = Form(max_length=PASSWORD_MAX),
+    next: str = Form("/admin"),
+    signed_in: SignedIn = Depends(require_csrf),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    passwords: Passwords = Depends(get_passwords),
+) -> Response:
+    target = safe_path(next, "/admin")
+    token = request.cookies.get(settings.SESSION_COOKIE_NAME, "")
+    ip = request.client.host if request.client else "unknown"
+    try:
+        await AuthController(session, settings, passwords).confirm_password(
+            token, signed_in.user, password, ip, datetime.now(UTC)
+        )
+    except SignalError as exc:
+        if exc.signal is Signal.TOO_MANY_ATTEMPTS:  # the session was ended
+            response = RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
+            response.delete_cookie(settings.SESSION_COOKIE_NAME, path="/")
+            return response
+        return templates.TemplateResponse(
+            request,
+            "confirm_password.html",
+            {
+                "user": signed_in.user,
+                "section": "admin",
+                "next": target,
+                "minutes": settings.PASSWORD_CONFIRM_MINUTES,
+                "signal": Signal.PASSWORD_WRONG,
+            },
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    return RedirectResponse(_with_done(target, "password_confirmed"), status.HTTP_303_SEE_OTHER)
+
+
+def _with_done(path: str, code: str) -> str:
+    parts = urlsplit(path)
+    query = f"{parts.query}&done={code}" if parts.query else f"done={code}"
+    return urlunsplit(("", "", parts.path, query, ""))

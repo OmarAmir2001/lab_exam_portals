@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from distributor.models.repositories import SubjectRepo, end_read
 from distributor.security import Passwords, tokens_match
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
+from distributor.web.templating import safe_path
 
 CSRF_FIELD = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
@@ -49,6 +50,23 @@ async def current_user(
         raise LoginRequired(quote(path, safe="/?=&"))
     request.state.csrf_token = signed_in.csrf_token
     return signed_in
+
+
+class PasswordConfirmRequired(Exception):
+    """A sensitive action needs the password re-entered; `back` is where to return afterwards."""
+
+    def __init__(self, back: str) -> None:
+        super().__init__(back)
+        self.back = back
+
+
+def referer_path(request: Request, default: str) -> str:
+    """The page a form was posted from, if it is on this site; otherwise `default`."""
+    referer = urlsplit(request.headers.get("referer", ""))
+    if referer.netloc != request.headers.get("host"):
+        return default
+    path = referer.path + (f"?{referer.query}" if referer.query else "")
+    return safe_path(path, default)
 
 
 async def require_csrf(request: Request, signed_in: SignedIn = Depends(current_user)) -> SignedIn:

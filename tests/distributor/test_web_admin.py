@@ -17,7 +17,9 @@ from tests.distributor.helpers import PASSWORD, add_doctor, roster_xlsx, sample_
 from tests.distributor.test_web_banks import UPLOAD_ID, _upload
 
 
-async def _admin(db, settings, username: str = "coordinator"):
+async def _admin(db, settings, username: str = "coordinator", *, confirmed: bool = True):
+    """A signed-in coordinator; by default with the password already re-confirmed, so tests of
+    sensitive actions don't each go through the prompt (test_web_confirm covers the prompt)."""
     from distributor.controllers.auth import AuthController
     from distributor.security import Passwords
 
@@ -25,7 +27,13 @@ async def _admin(db, settings, username: str = "coordinator"):
         await AuthController(session, settings, Passwords(settings)).create_user(
             username, "Exam Coordinator", PASSWORD, UserRole.ADMIN
         )
-    return await signed_in(db, settings, username)
+    admin = await signed_in(db, settings, username)
+    if confirmed:
+        response = await admin.client.post(
+            "/confirm-password", data={"csrf_token": admin.csrf, "password": PASSWORD}
+        )
+        assert response.status_code == 303, response.text
+    return admin
 
 
 def _flash(response) -> str:

@@ -55,3 +55,5 @@ class AuditAction(StrEnum):
     LAB_SAVED = "lab_saved"
     EXAM_CREATED = "exam_created"
     RESULTS_EXPORTED = "results_exported"
+    PASSWORD_CONFIRMED = "password_confirmed"  # noqa: S105 - an audit action name, not a secret
+    PASSWORD_CONFIRM_FAILED = "password_confirm_failed"  # noqa: S105 - an audit action name

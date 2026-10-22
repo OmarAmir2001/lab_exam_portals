@@ -3,7 +3,7 @@ the doctors' pages; a doctor asking for any of these pages gets 404."""
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from exam_core.keys import PublicKeyBundle
@@ -22,10 +22,12 @@ from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
 from distributor.web.deps import (
+    PasswordConfirmRequired,
     current_user,
     get_passwords,
     get_session,
     get_settings,
+    referer_path,
     require_csrf,
 )
 from distributor.web.routes_subjects import read_limited
@@ -37,6 +39,7 @@ PUBLIC_KEY_MAX_BYTES = 4096
 EXPECTED = (AdminError, ExamError, LabError, KeyFileError, ValueError)
 
 DONE = {
+    "password_confirmed": "Password confirmed. Press the button again to continue.",
     "user_created": "Account created. Give the person their username and first password.",
     "user_updated": "Account updated.",
     "password_reset": "Password reset. The person was signed out everywhere.",
@@ -60,6 +63,19 @@ async def admin(signed_in: SignedIn = Depends(current_user)) -> SignedIn:
 
 async def admin_write(signed_in: SignedIn = Depends(require_csrf)) -> SignedIn:
     return await admin(signed_in)
+
+
+async def admin_confirmed(
+    request: Request,
+    signed_in: SignedIn = Depends(admin_write),
+    settings: Settings = Depends(get_settings),
+) -> SignedIn:
+    """Sensitive actions: the coordinator re-entered their password in the last few minutes.
+    Checked after the admin check, so doctors still get "not found", never a password prompt."""
+    window = datetime.now(UTC) - timedelta(minutes=settings.PASSWORD_CONFIRM_MINUTES)
+    if not signed_in.confirmed_since(window):
+        raise PasswordConfirmRequired(referer_path(request, "/admin"))
+    return signed_in
 
 
 def controller(
@@ -166,7 +182,7 @@ async def set_active(
     request: Request,
     user_id: uuid.UUID,
     active: bool = Form(...),
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     c: AdminController = Depends(controller),
 ) -> Response:
     try:
@@ -183,7 +199,7 @@ async def reset_password(
     request: Request,
     user_id: uuid.UUID,
     password: str = Form(max_length=256),
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     c: AdminController = Depends(controller),
 ) -> Response:
     try:
@@ -246,7 +262,7 @@ async def subject_owner(
     code: str,
     username: str = Form(max_length=64),
     action: str = Form(pattern="^(add|remove)$"),
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     c: AdminController = Depends(controller),
 ) -> Response:
     try:
@@ -313,7 +329,7 @@ async def enroll_lab(
     bundle: UploadFile = File(...),
     signing_fingerprint: str = Form(max_length=120),
     encryption_fingerprint: str = Form(max_length=120),
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Response:
@@ -340,7 +356,7 @@ async def enroll_lab(
 @router.post("/labs/{lab_id}/revoke")
 async def revoke_lab(
     lab_id: str,
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     await LabController(session).revoke(lab_id, signed_in.user.username)
@@ -506,7 +522,7 @@ async def build_packages(
 async def publish(
     request: Request,
     exam_id: str,
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     c: AdminController = Depends(controller),
@@ -529,7 +545,7 @@ async def publish(
 async def wave_codes(
     request: Request,
     exam_id: str,
-    signed_in: SignedIn = Depends(admin_write),
+    signed_in: SignedIn = Depends(admin_confirmed),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     c: AdminController = Depends(controller),

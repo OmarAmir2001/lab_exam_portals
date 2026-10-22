@@ -46,6 +46,7 @@ class Settings(DatabaseSettings):
     SESSION_COOKIE_SECURE: bool = True
     SESSION_TTL_MINUTES: int = Field(480, gt=0)
     LOGIN_MAX_FAILURES: int = Field(5, gt=0)
+    PASSWORD_CONFIRM_MINUTES: int = Field(5, ge=1, le=60)  # re-check window, sensitive actions
     LOGIN_FAILURE_WINDOW_MINUTES: int = Field(15, gt=0)
     ARGON2_TIME_COST: int = Field(3, ge=1)
     ARGON2_MEMORY_COST_KIB: int = Field(65536, ge=8192)

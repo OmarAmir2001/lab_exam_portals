@@ -6,6 +6,7 @@ from enum import StrEnum
 class Signal(StrEnum):
     # auth
     BAD_CREDENTIALS = "bad_credentials"
+    PASSWORD_WRONG = "password_wrong"  # noqa: S105 - a signal name: the password re-check failed
     TOO_MANY_ATTEMPTS = "too_many_attempts"
     NOT_SIGNED_IN = "not_signed_in"
     CSRF_FAILED = "csrf_failed"
