@@ -56,12 +56,14 @@ LABS = {
     "lab-101": {
         "name": "Lab 101",
         "seats": {1: "127.0.0.11", 2: "127.0.0.12", 3: "127.0.0.13", 4: "127.0.0.14"},
+        "network": "127.0.0.8/29",  # .8-.15: the seats plus .15 to try approving a new PC
         "portal": 18101,
         "admin": 19101,
     },
     "lab-102": {
         "name": "Lab 102",
         "seats": {1: "127.0.1.11", 2: "127.0.1.12", 3: "127.0.1.13"},
+        "network": "127.0.1.8/29",
         "portal": 18102,
         "admin": 19102,
     },
@@ -209,6 +211,7 @@ def master_env(lab_id: str) -> dict[str, str]:
         "MASTER_KEYS_PATH": str(base / "keys/private.json"),
         "MASTER_DISTRIBUTOR_PUBLIC_KEY_PATH": str(base / "keys/distributor.json"),
         "MASTER_ADMIN_ALLOWED_ADDRESSES": '["127.0.0.1"]',
+        "MASTER_PC_NETWORKS": f'["{lab["network"]}"]',
         "MASTER_DISTRIBUTOR_URL": f"https://127.0.0.1:{SYNC_PORT}",
         "MASTER_SYNC_TLS_CERT": str(base / "tls/tls.crt"),
         "MASTER_SYNC_TLS_KEY": str(base / "tls/tls.key"),

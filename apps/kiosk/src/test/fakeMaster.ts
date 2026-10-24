@@ -64,6 +64,7 @@ export class FakeMaster {
   waveOpen = false;
   offline = false;
   wrongSeat = false;
+  pcState: "pc_pending" | "pc_out_of_service" | null = null;
   remainingMs = 45 * 60_000;
   saved: Saved[] = [];
   submitted = false;
@@ -115,6 +116,7 @@ export class FakeMaster {
     const refuse = (signal: string, status = 409) => json({ signal }, status);
 
     if (this.wrongSeat) return refuse("wrong_seat", 403);
+    if (this.pcState) return refuse(this.pcState, 403);
     if (url.endsWith("/status")) return json(this.status());
     if (url.endsWith("/start") && method === "POST") {
       if (!this.waveOpen) return refuse("wave_not_open");

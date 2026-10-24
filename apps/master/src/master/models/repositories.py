@@ -13,6 +13,7 @@ from master.enums import (
     RUNNING_WAVE_STATES,
     EventKind,
     PackageState,
+    PcStatus,
     SessionState,
     WaveState,
 )
@@ -170,6 +171,14 @@ class SessionRepo(_Repo):
         )
         return await self.session.scalar(stmt)
 
+    async def active_at_seat(self, seat: int) -> t.ExamSession | None:
+        """A student checked in or writing at this seat (any exam), if any."""
+        stmt = select(t.ExamSession).where(
+            t.ExamSession.seat == seat,
+            t.ExamSession.state.in_([s.value for s in ACTIVE_SESSION_STATES]),
+        )
+        return await self.session.scalar(stmt.limit(1))
+
     async def active_seats(self, package_id: str, wave: int) -> set[int]:
         stmt = select(t.ExamSession.seat).where(
             t.ExamSession.package_id == package_id,
@@ -257,6 +266,34 @@ class OutboxRepo(_Repo):
     async def all(self) -> list[t.OutboxItem]:
         stmt = select(t.OutboxItem).order_by(t.OutboxItem.created_at.desc())
         return list((await self.session.scalars(stmt)).all())
+
+
+class PcRepo(_Repo):
+    async def all(self) -> list[t.Pc]:
+        return list(
+            (await self.session.scalars(select(t.Pc).order_by(t.Pc.seat, t.Pc.address))).all()
+        )
+
+    async def get(self, address: str) -> t.Pc | None:
+        return await self.session.get(t.Pc, address)
+
+    async def by_seat(self, seat: int) -> t.Pc | None:
+        return await self.session.scalar(select(t.Pc).where(t.Pc.seat == seat))
+
+    async def add_pending(self, address: str, now: datetime) -> bool:
+        """Record a newly seen PC (idempotent); True if it was new."""
+        result = await self.session.execute(
+            sqlite_insert(t.Pc)
+            .values(
+                address=address,
+                seat=None,
+                status=PcStatus.PENDING.value,
+                first_seen=now,
+                changed_at=now,
+            )
+            .on_conflict_do_nothing()
+        )
+        return result.rowcount == 1
 
 
 class ImageRepo(_Repo):

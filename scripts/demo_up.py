@@ -22,6 +22,7 @@ Logs go to var/dev/logs/. Local demo only: never use this to run a real exam.
 import argparse
 import asyncio
 import contextlib
+import ctypes
 import json
 import os
 import shutil
@@ -239,18 +240,30 @@ def check_ports(found: list[Lab]) -> None:
         )
 
 
+BIN = Path(sys.executable).parent  # this venv's scripts: no `uv run` layer in between
+PR_SET_PDEATHSIG = 1
+
+
+def _die_with_launcher() -> None:
+    """In the child, before it starts (Linux): if the launcher dies, however it dies (even
+    killed outright, e.g. its terminal force-closed), the kernel stops this app too."""
+    with contextlib.suppress(OSError, AttributeError):
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
+
+
 def start(
-    name: str, cmd: list[str], cwd: Path, env: dict[str, str] | None = None
+    name: str, program: str, cwd: Path, env: dict[str, str] | None = None
 ) -> subprocess.Popen:
     LOGS.mkdir(parents=True, exist_ok=True)
     log = (LOGS / f"{name}.log").open("ab")
     return subprocess.Popen(  # noqa: S603 - fixed commands
-        cmd,
+        [str(BIN / program)],
         cwd=cwd,
         env={**os.environ, **(env or {})},
         stdout=log,
         stderr=subprocess.STDOUT,
         start_new_session=True,  # Ctrl+C reaches only this launcher; it stops them in order
+        preexec_fn=_die_with_launcher if sys.platform == "linux" else None,
     )
 
 
@@ -339,14 +352,12 @@ def main() -> None:
 
     say("Starting the apps")
     processes = {
-        "distributor-sync": start(
-            "distributor-sync", ["uv", "run", "distributor-sync"], DISTRIBUTOR
-        ),
-        "distributor-web": start("distributor-web", ["uv", "run", "distributor-web"], DISTRIBUTOR),
+        "distributor-sync": start("distributor-sync", "distributor-sync", DISTRIBUTOR),
+        "distributor-web": start("distributor-web", "distributor-web", DISTRIBUTOR),
     }
     for lab in found:
         processes[f"master-{lab.lab_id}"] = start(
-            f"master-{lab.lab_id}", ["uv", "run", "lab-master"], MASTER, env=lab.env
+            f"master-{lab.lab_id}", "lab-master", MASTER, env=lab.env
         )
     PIDFILE.write_text(
         json.dumps(

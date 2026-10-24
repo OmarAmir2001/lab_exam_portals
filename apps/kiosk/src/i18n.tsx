@@ -16,9 +16,13 @@ const en = {
   idleTitle: "Welcome",
   idleBody:
     "This is seat {seat}. Show your ID to the proctor to check in; your exam will appear here.",
-  wrongSeatTitle: "This computer is not a seat in this lab",
-  wrongSeatBody:
-    "Tell the proctor. This screen keeps checking and will continue on its own once the computer is added.",
+  wrongSeatTitle: "This computer isn't one of this lab's PCs",
+  wrongSeatBody: "Tell the proctor. Use one of the lab's own PCs for the exam.",
+  pcPendingTitle: "This PC is waiting for the proctor",
+  pcPendingBody:
+    "It hasn't been approved for exams yet. Ask the proctor to approve it on the Lab PCs page; this screen continues on its own.",
+  pcOutOfServiceTitle: "This PC is out of service",
+  pcOutOfServiceBody: "Please use another PC. The proctor can help.",
   offlineTitle: "Cannot reach the lab master",
   offlineBody: "Stay at your seat. This screen keeps trying and will continue on its own.",
   checkedInTitle: "Hello, {name}",
@@ -140,8 +144,13 @@ const ar: Record<StringKey, string> = {
 
   idleTitle: "أهلًا بك",
   idleBody: "هذا المقعد رقم {seat}. أظهر بطاقتك للمراقب لتسجيل حضورك، وسيظهر امتحانك هنا.",
-  wrongSeatTitle: "هذا الجهاز غير مسجل كمقعد في هذا المعمل",
-  wrongSeatBody: "أخبر المراقب. تستمر هذه الشاشة في المحاولة وستكمل تلقائيًا بعد إضافة الجهاز.",
+  wrongSeatTitle: "هذا الجهاز ليس من أجهزة هذا المعمل",
+  wrongSeatBody: "أخبر المراقب. استخدم أحد أجهزة المعمل للامتحان.",
+  pcPendingTitle: "هذا الجهاز ينتظر موافقة المراقب",
+  pcPendingBody:
+    "لم تتم الموافقة عليه للامتحانات بعد. اطلب من المراقب الموافقة عليه في صفحة أجهزة المعمل؛ ستكمل هذه الشاشة تلقائيًا.",
+  pcOutOfServiceTitle: "هذا الجهاز خارج الخدمة",
+  pcOutOfServiceBody: "من فضلك استخدم جهازًا آخر. يمكن للمراقب مساعدتك.",
   offlineTitle: "تعذر الوصول إلى خادم المعمل",
   offlineBody: "ابقَ في مقعدك. تستمر هذه الشاشة في المحاولة وستكمل تلقائيًا.",
   checkedInTitle: "أهلًا {name}",

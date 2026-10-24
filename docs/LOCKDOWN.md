@@ -30,7 +30,9 @@ No single layer is enough; a student at a PC they control can defeat any browser
   the admin port from any other address (`MASTER_ADMIN_ALLOWED_ADDRESSES`).
 - The **master alone** may reach the **distributor** on the institute network, outbound, on the
   sync port. It never needs to accept connections from there.
-- Print a **seat map**: each seat's label on the desk matches `lab.yaml` (seat number → PC address).
+- Set the master's **lab network** (`MASTER_PC_NETWORKS`), then open the exam screen once on each
+  PC and **approve** it on the proctor screen's **Lab PCs** page with the seat number on its desk
+  label. Mark broken PCs *out of service*.
 
 ## 2. Each lab PC (once, by lab IT)
 
@@ -101,7 +103,8 @@ Invoke-Command -ComputerName (Get-Content .\lab-pcs.txt) -FilePath .\Reset-ExamP
   and boot only from the internal disk. Lock the cases if you can.
 - **Phones, smart watches, notes, a neighbour's screen:** only proctors stop these.
 - **A second device** on the lab network: network ports should be in the lab VLAN only, and the
-  master serves only the PC addresses in `lab.yaml` (any other address is refused).
+  master serves only PCs approved on its Lab PCs page (a new device waits for approval; anything
+  off the lab network is refused).
 - **Screen photos** with a phone: proctors.
 
 ## 5. Open question: Safe Exam Browser instead of our kiosk scripts?

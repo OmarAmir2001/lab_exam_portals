@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from master.enums import PackageState, SessionState, WaveState
+from master.enums import PackageState, PcStatus, SessionState, WaveState
 from master.models.types import EnumText, Flag, JsonText, UtcDateTime
 
 STRICT = {"sqlite_strict": True}
@@ -192,6 +192,24 @@ class Event(Base):
     wave: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[dict[str, Any]] = mapped_column(JsonText, default=dict)
     __table_args__ = (Index("ix_events_wave", "package_id", "wave"), STRICT)
+
+
+class Pc(Base):
+    """The lab's PCs, known by address. A PC on the lab network shows up as pending; the
+    proctor or IT approves it with a seat number. No hand-edited file."""
+
+    __tablename__ = "pcs"
+    address: Mapped[str] = mapped_column(Text, primary_key=True)
+    seat: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    status: Mapped[PcStatus] = mapped_column(EnumText(PcStatus))
+    first_seen: Mapped[datetime] = mapped_column(UtcDateTime)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    __table_args__ = (
+        CheckConstraint(_in("status", PcStatus), name="ck_pcs_status"),
+        CheckConstraint("seat IS NULL OR seat >= 1", name="ck_pcs_seat"),
+        CheckConstraint("status <> 'active' OR seat IS NOT NULL", name="ck_pcs_active_has_seat"),
+        STRICT,
+    )
 
 
 class Image(Base):

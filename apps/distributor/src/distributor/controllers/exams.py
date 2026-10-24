@@ -178,7 +178,7 @@ def assign_waves(rows: Sequence[RosterRow], seat_count: int) -> list[tuple[str, 
         if too_big:
             raise ExamError(
                 [
-                    f"wave {w} has more students than the lab's {seat_count} seats"
+                    f"wave {w} has more students than the lab's {seat_count} working PCs"
                     for w in sorted(too_big)
                 ]
             )
@@ -351,7 +351,7 @@ class ExamController:
                 lab = await LabRepo(self.session).get(lab_id)
                 if lab is None:  # cannot happen: exam_labs has a foreign key to labs
                     raise ExamError([f"no lab {lab_id!r}"])
-                entries = assign_waves([RosterRow(*row) for row in rows], lab.seat_count)
+                entries = assign_waves([RosterRow(*row) for row in rows], lab.capacity)
                 numbers = sorted({w for _, _, w in entries})
                 await exams.replace_roster(
                     exam_id, lab_id, [(n, generate_wave_code()) for n in numbers], entries
@@ -457,7 +457,7 @@ class ExamController:
             lab = await LabRepo(self.session).get(lab_id)
             if lab is None:  # cannot happen: exam_labs has a foreign key to labs
                 raise ExamError([f"no lab {lab_id!r}"])
-            entries = assign_waves(rows, lab.seat_count)
+            entries = assign_waves(rows, lab.capacity)
             clash = await exams.students_in_other_labs(exam_id, lab_id, [e[0] for e in entries])
             if clash:
                 raise ExamError([f"already in another lab's roster: {', '.join(sorted(clash))}"])

@@ -2,6 +2,7 @@
 
 import ipaddress
 from functools import lru_cache
+from ipaddress import IPv4Network, IPv6Network
 from pathlib import Path
 
 from exam_core.ids import LabId
@@ -39,7 +40,10 @@ class DatabaseSettings(BaseSettings):
 
 class Settings(DatabaseSettings):
     LAB_ID: LabId
-    LAB_CONFIG_PATH: Path  # lab.yaml: seat number -> PC address
+    # The lab's PCs are managed on the proctor screen (Lab PCs). A PC on these networks shows up
+    # there when its kiosk first opens, waiting for approval; any other address is refused.
+    PC_NETWORKS: list[IPv4Network | IPv6Network] = Field(default_factory=list)
+    LAB_CONFIG_PATH: Path | None = None  # an old lab.yaml, imported once (optional)
     KEYS_PATH: Path  # this master's private.json (mode 0600)
     DISTRIBUTOR_PUBLIC_KEY_PATH: Path  # the distributor's public.json, pinned at enrollment
 

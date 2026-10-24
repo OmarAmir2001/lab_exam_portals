@@ -15,18 +15,26 @@ class LabError(ValueError):
     pass
 
 
+NAME_MAX = 200
+
+
 class LabController:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save_lab(self, lab_id: str, name: str, seat_count: int, actor: str) -> None:
+    async def save_lab(
+        self, lab_id: str, name: str, seat_count: int, actor: str, location: str = ""
+    ) -> None:
         validate_lab_id(lab_id)
         if seat_count < 1:
             raise LabError("a lab needs at least one seat")
+        location = location.strip()
+        if len(location) > NAME_MAX:
+            raise LabError("the location is too long")
         async with self.session.begin():
-            await LabRepo(self.session).upsert(lab_id, name.strip() or lab_id, seat_count)
+            await LabRepo(self.session).upsert(lab_id, name.strip() or lab_id, seat_count, location)
             await AuditRepo(self.session).record(
-                actor, AuditAction.LAB_SAVED, lab_id=lab_id, seats=seat_count
+                actor, AuditAction.LAB_SAVED, lab_id=lab_id, seats=seat_count, location=location
             )
 
     async def enroll(

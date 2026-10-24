@@ -11,7 +11,8 @@ Result key: **Held** = the attempt failed as it should. **Pending** = not yet at
 
 | # | Attempt | Result | Evidence (test) |
 |---|---|---|---|
-| S1 | A PC that isn't a seat in `lab.yaml` uses the portal | Held: refused (`wrong_seat`) | `tests/master/test_portal_and_timer.py::test_unknown_pcs_are_refused` |
+| S1 | A PC that isn't one of the lab's PCs uses the portal | Held: refused (`wrong_seat`) | `tests/master/test_portal_and_timer.py::test_unknown_pcs_are_refused`, `tests/master/test_lab_pcs.py::test_a_pc_off_the_lab_network_is_refused_and_not_recorded` |
+| S1b | A student's own laptop plugged into the lab network | Held: it waits for approval, gets nothing | `tests/master/test_lab_pcs.py::test_a_new_pc_on_the_lab_network_waits_for_approval` |
 | S2 | A PC claims to be another seat with `X-Forwarded-For`, `X-Real-IP` or `Forwarded` | Held: still its own seat | `tests/master/test_break_it.py::test_a_forwarded_address_header_does_not_make_a_pc_another_seat` |
 | S3 | Read the answer keys from the paper the kiosk receives | Held: no key in the paper or the package | `test_break_it.py::test_the_paper_carries_no_answer_keys`, `tests/exam_core/test_package.py::test_no_answer_keys_or_wave_codes_in_the_file` |
 | S4 | Answer a question that isn't on my paper (another student's) | Held: refused (`unknown_question`) | `test_break_it.py::test_answering_a_question_from_someone_elses_paper_is_refused` |

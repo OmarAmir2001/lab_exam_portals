@@ -18,7 +18,8 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 from master.controllers.backup import backup_database
 from master.controllers.exam import ExamService
-from master.enums import EventKind
+from master.controllers.pcs import PcService
+from master.enums import EventKind, PcStatus
 from master.models.repositories import EventRepo, OutboxRepo, PackageRepo
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
@@ -89,8 +90,104 @@ async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
         "rejections": rejections,
         "now": runtime.clock.now(),
         "seats": sorted(runtime.lab.seats),
+        "pending_pcs": _pending(runtime),
         "message": message,
     }
+
+
+def _pending(runtime: Runtime) -> int:
+    return sum(r.status is PcStatus.PENDING for r in runtime.lab.pcs.values())
+
+
+def _to_pcs() -> Response:
+    return RedirectResponse(
+        f"/pcs?{urlencode({'done': Signal.OK.value})}", status.HTTP_303_SEE_OTHER
+    )
+
+
+@router.get("/pcs")
+async def pcs_page(
+    request: Request, done: str | None = None, runtime: Runtime = Depends(get_runtime)
+) -> Response:
+    """Lab PCs: approve new ones, give seats, take broken ones out of service."""
+    return _pcs_page(request, runtime, done=done)
+
+
+def _pcs_page(
+    request: Request, runtime: Runtime, *, done: str | None = None, error: SignalError | None = None
+) -> Response:
+    lab = runtime.lab
+    rows = sorted(
+        lab.pcs.values(), key=lambda r: (r.status.value != "pending", r.seat or 0, str(r.address))
+    )
+    return templates.TemplateResponse(
+        request,
+        "pcs.html",
+        {
+            "runtime": runtime,
+            "csrf_token": request.app.state.csrf_token,
+            "page": "pcs",
+            "pcs": rows,
+            "last_seen": lab.last_seen,
+            "next_seat": PcService(runtime).next_free_seat(),
+            "now": runtime.clock.now(),
+            "seats": sorted(lab.seats),
+            "pending_pcs": _pending(runtime),
+            "networks": [str(n) for n in lab.networks],
+            "done": done,
+            "error": error.signal.value if error else None,
+            "detail": error.detail if error else None,
+            "message": message,
+        },
+        status_code=status.HTTP_400_BAD_REQUEST if error else status.HTTP_200_OK,
+    )
+
+
+async def _pc_action(request: Request, runtime: Runtime, work: Any) -> Response:
+    try:
+        await work
+    except SignalError as exc:
+        return _pcs_page(request, runtime, error=exc)
+    return _to_pcs()
+
+
+@router.post("/pcs/approve", dependencies=[Depends(require_csrf)])
+async def approve_pc(
+    request: Request,
+    address: str = Form(max_length=64),
+    seat: int = Form(ge=1, le=500),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _pc_action(request, runtime, PcService(runtime).approve(address, seat))
+
+
+@router.post("/pcs/seat", dependencies=[Depends(require_csrf)])
+async def pc_seat(
+    request: Request,
+    address: str = Form(max_length=64),
+    seat: int = Form(ge=1, le=500),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _pc_action(request, runtime, PcService(runtime).set_seat(address, seat))
+
+
+@router.post("/pcs/status", dependencies=[Depends(require_csrf)])
+async def pc_status(
+    request: Request,
+    address: str = Form(max_length=64),
+    pc_status: PcStatus = Form(alias="status"),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _pc_action(request, runtime, PcService(runtime).set_status(address, pc_status))
+
+
+@router.post("/pcs/remove", dependencies=[Depends(require_csrf)])
+async def remove_pc(
+    request: Request,
+    address: str = Form(max_length=64),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _pc_action(request, runtime, PcService(runtime).remove(address))
 
 
 RUNNING = ("open", "closing")

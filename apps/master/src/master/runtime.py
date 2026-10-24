@@ -16,7 +16,7 @@ from exam_core.package import PackagePool
 from exam_core.timer import MasterClock
 
 from master.db import Database
-from master.lab_config import LabConfig
+from master.lab_config import LabPcs
 from master.settings import Settings
 
 
@@ -56,7 +56,7 @@ class SyncStatus:
 class Runtime:
     settings: Settings
     db: Database
-    lab: LabConfig
+    lab: LabPcs
     clock: MasterClock
     keys: PrivateKeyBundle
     distributor_key: PublicKeyBundle

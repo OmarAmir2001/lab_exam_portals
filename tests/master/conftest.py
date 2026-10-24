@@ -27,7 +27,7 @@ from exam_core.timer import MasterClock
 from exam_core.wavecode import KdfParams, generate_wave_code
 from httpx import ASGITransport, AsyncClient
 from master.db import open_database
-from master.lab_config import LabConfig
+from master.lab_config import LabConfig, LabPcs
 from master.runtime import Runtime
 from master.settings import Settings
 from PIL import Image as PILImage
@@ -205,7 +205,8 @@ def migrate(settings: Settings) -> None:
 def runtime_for(settings: Settings, clock: FakeClock, floor: datetime | None = None) -> Runtime:
     import yaml
 
-    lab = LabConfig.model_validate(yaml.safe_load(settings.LAB_CONFIG_PATH.read_text()))
+    config = LabConfig.model_validate(yaml.safe_load(settings.LAB_CONFIG_PATH.read_text()))
+    lab = LabPcs.from_seats(config.lab_id, dict(config.seats), settings.PC_NETWORKS)
     return Runtime(
         settings=settings,
         db=open_database(settings.sqlite_path),

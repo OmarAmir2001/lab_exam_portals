@@ -414,13 +414,10 @@ class RecipeRepo(_Repo):
 
 
 class LabRepo(_Repo):
-    async def upsert(self, lab_id: str, name: str, seat_count: int) -> None:
-        stmt = pg_insert(t.Lab).values(id=lab_id, name=name, seat_count=seat_count)
-        await self.session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=["id"], set_={"name": name, "seat_count": seat_count}
-            )
-        )
+    async def upsert(self, lab_id: str, name: str, seat_count: int, location: str = "") -> None:
+        values = {"name": name, "seat_count": seat_count, "location": location}
+        stmt = pg_insert(t.Lab).values(id=lab_id, **values)
+        await self.session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=values))
 
     async def get(self, lab_id: str) -> t.Lab | None:
         return await self.session.get(t.Lab, lab_id)

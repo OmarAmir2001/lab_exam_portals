@@ -198,8 +198,20 @@ class Lab(Base):
     __tablename__ = "labs"
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
-    seat_count: Mapped[int] = mapped_column(Integer)
+    location: Mapped[str] = mapped_column(String(200), server_default="", default="")
+    seat_count: Mapped[int] = mapped_column(Integer)  # planned seats, set by the coordinator
+    # What the lab master reports on each sync (its Lab PCs page): PCs in use, out of service,
+    # waiting for approval. None until it first reports.
+    working_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    out_of_service_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pending_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pcs_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     __table_args__ = (CheckConstraint("seat_count > 0", name="ck_labs_seat_count"),)
+
+    @property
+    def capacity(self) -> int:
+        """Students per wave: the working PCs the master reported, else the planned seats."""
+        return self.working_pcs if self.working_pcs else self.seat_count
 
 
 class LabEnrollment(Base):

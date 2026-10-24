@@ -10,10 +10,14 @@ import { useLang } from "./i18n";
 
 export const STATUS_POLL_MS = 3_000;
 
+/** Why the master won't serve this PC: not a lab PC, not approved yet, or out of service. */
+type Refusal = "wrong_seat" | "pc_pending" | "pc_out_of_service";
+const REFUSALS = new Set<string>(["wrong_seat", "pc_pending", "pc_out_of_service"]);
+
 export function App() {
   const { t } = useLang();
   const [status, setStatus] = useState<PortalStatus | null>(null);
-  const [wrongSeat, setWrongSeat] = useState(false);
+  const [refused, setRefused] = useState<Refusal | null>(null);
   const [online, setOnline] = useState(true);
   const [needsCode, setNeedsCode] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -22,12 +26,12 @@ export function App() {
     try {
       const next = await api.status();
       setStatus(next);
-      setWrongSeat(false);
+      setRefused(null);
       setOnline(true);
       if (next.state !== "checked_in") setNeedsCode(false);
     } catch (error) {
-      if (error instanceof ApiError && error.signal === "wrong_seat") {
-        setWrongSeat(true);
+      if (error instanceof ApiError && REFUSALS.has(error.signal)) {
+        setRefused(error.signal as Refusal); // this PC can't be used (yet): say why
         setOnline(true);
       } else {
         setOnline(false);
@@ -77,7 +81,7 @@ export function App() {
         ) : (
           <Waiting
             status={status}
-            wrongSeat={wrongSeat}
+            refused={refused}
             online={online}
             needsCode={needsCode}
             starting={starting}
@@ -92,7 +96,7 @@ export function App() {
 
 function Waiting({
   status,
-  wrongSeat,
+  refused,
   online,
   needsCode,
   starting,
@@ -100,7 +104,7 @@ function Waiting({
   onRetry,
 }: {
   status: PortalStatus | null;
-  wrongSeat: boolean;
+  refused: Refusal | null;
   online: boolean;
   needsCode: boolean;
   starting: boolean;
@@ -108,7 +112,21 @@ function Waiting({
   onRetry: () => void;
 }) {
   const { t } = useLang();
-  if (wrongSeat) {
+  if (refused === "pc_pending") {
+    return (
+      <StateScreen icon="schedule" tone="warn" title={t("pcPendingTitle")}>
+        <p>{t("pcPendingBody")}</p>
+      </StateScreen>
+    );
+  }
+  if (refused === "pc_out_of_service") {
+    return (
+      <StateScreen icon="warning" tone="danger" title={t("pcOutOfServiceTitle")}>
+        <p>{t("pcOutOfServiceBody")}</p>
+      </StateScreen>
+    );
+  }
+  if (refused === "wrong_seat") {
     return (
       <StateScreen icon="warning" tone="danger" title={t("wrongSeatTitle")}>
         <p>{t("wrongSeatBody")}</p>

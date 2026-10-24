@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 
 from exam_core.sync_auth import SyncAuthError, parse_and_verify, peek_lab_id
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.labs import enrollment_keys
@@ -23,6 +25,16 @@ class PackageInfo:
     sha256: str
     size: int
     valid_until: datetime
+
+
+class LabStatus(BaseModel):
+    """What a lab master reports about its PCs on each sync (its Lab PCs page)."""
+
+    model_config = ConfigDict(extra="forbid")
+    format_version: Literal[1]
+    working: int = Field(ge=0, le=1000)
+    out_of_service: int = Field(ge=0, le=1000)
+    pending: int = Field(ge=0, le=1000)
 
 
 class SyncController:
@@ -78,3 +90,17 @@ class SyncController:
                 f"lab:{lab_id}", AuditAction.PACKAGE_DOWNLOADED, package_id=package_id
             )
             return package.data
+
+    async def record_lab_status(self, lab_id: str, body: bytes, now: datetime) -> None:
+        try:
+            status = LabStatus.model_validate_json(body)
+        except ValidationError as exc:
+            raise SignalError(Signal.RESULTS_REJECTED, "malformed lab status") from exc
+        async with self.session.begin():
+            lab = await LabRepo(self.session).get(lab_id)
+            if lab is None:
+                raise SignalError(Signal.NOT_FOUND)
+            lab.working_pcs = status.working
+            lab.out_of_service_pcs = status.out_of_service
+            lab.pending_pcs = status.pending
+            lab.pcs_reported_at = now

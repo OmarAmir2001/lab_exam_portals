@@ -20,18 +20,18 @@ Run it as a **single process** (SQLite, in-memory pools, one clock). Never run r
 
 1. Generate keys and a TLS key/CSR on this machine (`exam-tools keygen`, `exam-tools tls-request`);
    enroll the lab at the distributor in person (see the root README).
-2. Write `lab.yaml`:
-   ```yaml
-   lab_id: lab-2305
-   seats:
-     1: 10.23.5.11
-     2: 10.23.5.12
-   ```
-3. Copy `.env.example` to `.env` and fill it in (a test checks the list is complete).
-4. `(cd apps/master && uv run alembic upgrade head)`, then `uv run lab-master`.
+2. Copy `.env.example` to `.env` and fill it in (a test checks the list is complete). Set
+   `MASTER_PC_NETWORKS` to the lab's network (e.g. `["10.23.5.0/24"]`).
+3. `(cd apps/master && uv run alembic upgrade head)`, then `uv run lab-master`.
+4. **Lab PCs:** open the exam screen once on each lab PC. Each appears on the proctor screen's
+   **Lab PCs** page as *waiting for approval*; approve it with the seat number on its desk. Mark
+   broken PCs *out of service*. Only approved PCs can be used for an exam (a laptop plugged into
+   the lab network stays waiting). The master reports its working PCs to the distributor on each
+   sync, and waves are planned on that number. No file to edit; an old `lab.yaml`
+   (`MASTER_LAB_CONFIG_PATH`) is imported once on the first start.
 
 Startup fails loudly if the keys are readable by others, belong to another lab, the distributor
-key isn't a distributor key, `lab.yaml` is for another lab, or SQLite is older than 3.37.
+key isn't a distributor key, or SQLite is older than 3.37.
 
 ## A wave, from the proctor station
 

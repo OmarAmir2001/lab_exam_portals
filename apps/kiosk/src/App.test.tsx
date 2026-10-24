@@ -37,7 +37,23 @@ describe("waiting screens follow the master", () => {
   it("tells a PC that is not a seat to call the proctor", async () => {
     master.wrongSeat = true;
     renderKiosk();
-    expect(await screen.findByText("This computer is not a seat in this lab")).toBeTruthy();
+    expect(await screen.findByText("This computer isn't one of this lab's PCs")).toBeTruthy();
+  });
+
+  it("says when this PC is waiting for approval, then continues on its own", async () => {
+    master.pcState = "pc_pending";
+    renderKiosk();
+    expect(await screen.findByText("This PC is waiting for the proctor")).toBeTruthy();
+    master.pcState = null;
+    expect(
+      await screen.findByRole("heading", { name: "Welcome" }, { timeout: 5_000 }),
+    ).toBeTruthy();
+  });
+
+  it("says when this PC is out of service", async () => {
+    master.pcState = "pc_out_of_service";
+    renderKiosk();
+    expect(await screen.findByText("This PC is out of service")).toBeTruthy();
   });
 
   it("shows the seat while idle", async () => {

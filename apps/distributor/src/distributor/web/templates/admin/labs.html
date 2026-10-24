@@ -11,9 +11,27 @@
       {% for lab, enrollment in labs %}
       <li class="panel-low flex flex-col gap-sm">
         <div class="flex flex-wrap items-center justify-between gap-sm">
-          <div class="flex items-center gap-sm"><span class="badge badge-info">{{ lab.id }}</span><span class="font-semibold" dir="auto">{{ lab.name }}</span><span class="text-body-sm text-on-surface-variant tnum">{{ lab.seat_count }} seats</span></div>
+          <div class="flex flex-wrap items-center gap-sm"><span class="badge badge-info">{{ lab.id }}</span><span class="font-semibold" dir="auto">{{ lab.name }}</span>{% if lab.location %}<span class="text-body-sm text-on-surface-variant" dir="auto">{{ icon("lab_profile") }} {{ lab.location }}</span>{% endif %}</div>
           {% if enrollment %}<span class="badge badge-ok">{{ icon("verified") }}Enrolled {{ enrollment.enrolled_at|local("%Y-%m-%d") }}</span>{% else %}<span class="badge badge-warn">{{ icon("warning") }}Not enrolled: its master cannot sync</span>{% endif %}
         </div>
+        <dl class="grid grid-cols-2 gap-sm rounded-sm bg-surface-lowest p-sm text-body-sm md:grid-cols-4">
+          <div><dt class="eyebrow">Planned seats</dt><dd class="font-headline text-headline-sm tnum">{{ lab.seat_count }}</dd></div>
+          {% if lab.pcs_reported_at %}
+          <div><dt class="eyebrow">Working PCs</dt><dd class="font-headline text-headline-sm tnum {{ 'text-warn' if lab.working_pcs < lab.seat_count else 'text-ok' }}">{{ lab.working_pcs }}</dd></div>
+          <div><dt class="eyebrow">Out of service / waiting</dt><dd class="font-headline text-headline-sm tnum">{{ lab.out_of_service_pcs }} / {{ lab.pending_pcs }}</dd></div>
+          <div><dt class="eyebrow">Reported by its master</dt><dd class="font-mono">{{ lab.pcs_reported_at|local }}</dd></div>
+          {% else %}
+          <div class="col-span-1 md:col-span-3"><dt class="eyebrow">Working PCs</dt><dd class="text-on-surface-variant">Not reported yet: the master reports them on its next sync, once its PCs are approved on its Lab PCs page.</dd></div>
+          {% endif %}
+        </dl>
+        <p class="help">Waves are planned for <strong class="tnum">{{ lab.capacity }}</strong> students each ({{ "the working PCs its master reported" if lab.working_pcs else "the planned seats, until its master reports working PCs" }}).</p>
+        <details><summary class="cursor-pointer font-label text-label-lg text-secondary">Edit name, location or planned seats</summary>
+          <form method="post" action="/admin/labs" class="mt-sm grid gap-sm md:grid-cols-3">{{ csrf() }}<input type="hidden" name="lab_id" value="{{ lab.id }}">
+            <div class="field"><label class="label" for="n-{{ lab.id }}">Name</label><input class="input" id="n-{{ lab.id }}" name="name" maxlength="200" dir="auto" value="{{ lab.name }}"></div>
+            <div class="field"><label class="label" for="loc-{{ lab.id }}">Location</label><input class="input" id="loc-{{ lab.id }}" name="location" maxlength="200" dir="auto" value="{{ lab.location }}"></div>
+            <div class="field"><label class="label" for="st-{{ lab.id }}">Planned seats</label><input class="input tnum" id="st-{{ lab.id }}" name="seats" type="number" min="1" max="500" required value="{{ lab.seat_count }}"></div>
+            <button type="submit" class="btn btn-secondary md:col-span-3">Save changes</button>
+          </form></details>
         {% if enrollment %}
         <div class="flex flex-wrap items-center justify-between gap-sm">
           <span class="text-body-sm">Signing key <code class="break-all">{{ fingerprint(enrollment.signing_public) }}</code></span>
@@ -39,11 +57,12 @@
     {% else %}<p class="text-body-md text-on-surface-variant">No labs yet. Add the first one.</p>{% endif %}
   </section>
   <section class="card lg:col-span-4" aria-labelledby="new-h">
-    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("add", cls="text-primary-container") }}Add or update a lab</h2></div>
+    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("add", cls="text-primary-container") }}Add a lab</h2></div>
     <form method="post" action="/admin/labs" class="flex flex-col gap-md">{{ csrf() }}
-      <div class="field"><label class="label" for="lab_id">Lab ID</label><input class="input input-mono" id="lab_id" name="lab_id" required maxlength="32" placeholder="lab-2305" aria-describedby="l-help"><p id="l-help" class="help">Must match the master's MASTER_LAB_ID and its lab.yaml.</p></div>
-      <div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" maxlength="200" dir="auto"></div>
-      <div class="field"><label class="label" for="seats">Seats</label><input class="input tnum" id="seats" name="seats" type="number" min="1" max="500" required></div>
+      <div class="field"><label class="label" for="lab_id">Lab ID</label><input class="input input-mono" id="lab_id" name="lab_id" required maxlength="32" placeholder="lab-2305" aria-describedby="l-help"><p id="l-help" class="help">Short code, e.g. lab-2305. Lab IT uses the same code when installing the lab's master.</p></div>
+      <div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" maxlength="200" dir="auto" placeholder="Computer Lab 3"></div>
+      <div class="field"><label class="label" for="location">Location</label><input class="input" id="location" name="location" maxlength="200" dir="auto" placeholder="Building B, 2nd floor"></div>
+      <div class="field"><label class="label" for="seats">Planned seats</label><input class="input tnum" id="seats" name="seats" type="number" min="1" max="500" required aria-describedby="s-help"><p id="s-help" class="help">How many PCs the lab should have. Once its master reports its working PCs, waves are planned on those instead.</p></div>
       <button class="btn btn-primary" type="submit">{{ icon("add") }}Save lab</button>
     </form>
   </section>

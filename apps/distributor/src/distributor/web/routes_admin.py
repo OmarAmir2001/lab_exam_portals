@@ -321,12 +321,15 @@ async def save_lab(
     request: Request,
     lab_id: str = Form(max_length=32),
     name: str = Form("", max_length=200),
+    location: str = Form("", max_length=200),
     seats: int = Form(ge=1, le=500),
     signed_in: SignedIn = Depends(admin_write),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     try:
-        await LabController(session).save_lab(lab_id.strip(), name, seats, signed_in.user.username)
+        await LabController(session).save_lab(
+            lab_id.strip(), name, seats, signed_in.user.username, location=location
+        )
     except EXPECTED as exc:
         return await _page(
             request,

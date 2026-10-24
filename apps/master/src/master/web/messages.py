@@ -20,6 +20,9 @@ MESSAGES: dict[Signal, str] = {
     Signal.NOT_CHECKED_IN: "This student is not checked in.",
     Signal.CSRF_FAILED: "This form expired. Reload the page and try again.",
     Signal.FORBIDDEN: "The admin screen only works from the proctor station.",
+    Signal.SEAT_IN_USE: "Another PC already has that seat number.",
+    Signal.PC_PENDING: "This PC is waiting for approval.",
+    Signal.PC_OUT_OF_SERVICE: "This PC is out of service.",
 }
 
 

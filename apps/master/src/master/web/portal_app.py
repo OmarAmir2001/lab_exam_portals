@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from master.controllers.exam import ExamService
+from master.controllers.pcs import PcService
+from master.enums import PcStatus
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
 from master.web.common import SecurityHeaders, get_runtime
@@ -32,6 +34,8 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 _STATUS_FOR = {
     Signal.WRONG_SEAT: status.HTTP_403_FORBIDDEN,
+    Signal.PC_PENDING: status.HTTP_403_FORBIDDEN,
+    Signal.PC_OUT_OF_SERVICE: status.HTTP_403_FORBIDDEN,
     Signal.NOT_CHECKED_IN: status.HTTP_409_CONFLICT,
     Signal.WAVE_NOT_OPEN: status.HTTP_409_CONFLICT,
     Signal.WAVE_NEEDS_CODE: status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -47,11 +51,22 @@ ERRORS = {code: {"model": SignalBody} for code in {403, 404, 409, 422, 503}}
 router = APIRouter(prefix="/api/portal", tags=["Portal"], responses=ERRORS)
 
 
-def seat_of(request: Request, runtime: Runtime = Depends(get_runtime)) -> int:
-    seat = runtime.lab.seat_for(request.client.host if request.client else None)
-    if seat is None:
-        raise SignalError(Signal.WRONG_SEAT)
-    return seat
+async def seat_of(request: Request, runtime: Runtime = Depends(get_runtime)) -> int:
+    """The seat of the PC asking, known only by its address. A new PC on the lab network is
+    recorded for the proctor to approve; until then (and when out of service) it gets nothing."""
+    address = request.client.host if request.client else None
+    runtime.lab.seen(address, runtime.clock.now())
+    seat = runtime.lab.seat_for(address)
+    if seat is not None:
+        return seat
+    status = runtime.lab.status_of(address)
+    if status is None and address is not None:
+        status = await PcService(runtime).note_unknown(address)
+    if status is PcStatus.PENDING:
+        raise SignalError(Signal.PC_PENDING)
+    if status is PcStatus.OUT_OF_SERVICE:
+        raise SignalError(Signal.PC_OUT_OF_SERVICE)
+    raise SignalError(Signal.WRONG_SEAT)
 
 
 def service(runtime: Runtime = Depends(get_runtime)) -> ExamService:
