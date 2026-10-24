@@ -19,19 +19,33 @@
 
 {% if selected %}
 {% set ex, w = selected %}
+{% set selected_day = (days|selectattr("selected")|first) %}
+{% set past = days|selectattr("past")|list %}
 <section class="border-b border-border bg-surface-container">
-  <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
+  <div class="mx-auto flex max-w-[1720px] flex-col gap-sm px-gutter py-sm">
     <div class="flex items-center gap-md">
       <span class="flex size-10 items-center justify-center rounded-full bg-primary-container font-headline text-headline-sm text-on-primary tnum">W{{ w.wave.number }}</span>
       <div class="flex flex-col">
-        <div class="flex flex-wrap items-center gap-xs"><h1 class="font-headline text-headline-sm text-on-surface" dir="auto">{{ ex.meta.exam_title }}</h1><span class="badge badge-neutral">{{ ex.meta.subject }}</span>{{ wave_badge(w.wave.state.value) }}</div>
-        <span class="font-label text-label-sm text-on-surface-variant">Wave {{ w.wave.number }} · {{ ex.meta.duration_seconds // 60 }} minutes per student{% if w.wave.cutoff %} · cutoff <span class="font-mono tnum">{{ w.wave.cutoff.strftime("%H:%M") }}</span> UTC{% endif %} · valid until {{ ex.package.valid_until.strftime("%Y-%m-%d %H:%M") }}</span>
+        <div class="flex flex-wrap items-center gap-xs"><h1 class="font-headline text-headline-sm text-on-surface" dir="auto">{{ ex.meta.exam_title }}</h1><span class="badge badge-neutral">{{ ex.meta.subject }}</span>{{ wave_badge(w.wave.state.value) }}{% if selected_day %}<span class="badge {{ 'badge-info' if selected_day.today else 'badge-warn' }}">{{ icon("schedule") }}{{ selected_day.label }}</span>{% endif %}</div>
+        <span class="font-label text-label-sm text-on-surface-variant">Wave {{ w.wave.number }} · {{ ex.meta.duration_seconds // 60 }} minutes per student{% if w.wave.cutoff %} · cutoff <span class="font-mono tnum">{{ w.wave.cutoff|local("%H:%M") }}</span>{% endif %} · valid until {{ ex.package.valid_until|local }} ({{ timezone_name }})</span>
       </div>
     </div>
-    <nav aria-label="Waves" class="flex flex-wrap items-center gap-xs">
-      {% for e in exams %}{% for x in e.waves %}
-      <a class="nav-link" href="/?w={{ e.package.package_id }}:{{ x.wave.number }}" {% if x is sameas w %}aria-current="page"{% endif %}><span class="font-mono">{{ e.package.exam_id }}</span> · W{{ x.wave.number }}</a>
-      {% endfor %}{% endfor %}
+    <nav aria-label="Waves by day" class="flex flex-wrap items-start gap-x-lg gap-y-sm">
+      {% if not days|selectattr("today")|list %}<div class="flex flex-col gap-xs"><span class="eyebrow text-primary-container">Today · {{ runtime.clock.now()|local("%a %d %b") }}</span><span class="text-body-sm text-on-surface-variant">No waves today</span></div>{% endif %}
+      {% for d in days if not d.past %}
+      <div class="flex flex-col gap-xs" role="group" aria-label="{{ d.label }}">
+        <span class="eyebrow {{ 'text-primary-container' if d.today else '' }}">{{ d.label }}</span>
+        <div class="flex flex-wrap gap-xs">{% for i in d.entries %}<a class="nav-link" href="/?w={{ i.exam.package.package_id }}:{{ i.wave.wave.number }}" {% if i.wave is sameas w %}aria-current="page"{% endif %}><span class="font-mono">{{ i.exam.package.exam_id }}</span> · W{{ i.wave.wave.number }}{% if i.time %} · <span class="tnum">{{ i.time }}</span>{% endif %}</a>{% endfor %}</div>
+      </div>
+      {% endfor %}
+      {% if past %}
+      <details class="flex flex-col gap-xs" {% if past|selectattr("selected")|list %}open{% endif %}>
+        <summary class="eyebrow cursor-pointer">Earlier days ({{ past|map(attribute="entries")|map("length")|sum }} finished waves)</summary>
+        <div class="mt-xs flex flex-col gap-xs">{% for d in past %}
+          <div class="flex flex-wrap items-center gap-xs" role="group" aria-label="{{ d.label }}"><span class="text-label-sm text-on-surface-variant">{{ d.label }}</span>{% for i in d.entries %}<a class="nav-link" href="/?w={{ i.exam.package.package_id }}:{{ i.wave.wave.number }}" {% if i.wave is sameas w %}aria-current="page"{% endif %}><span class="font-mono">{{ i.exam.package.exam_id }}</span> · W{{ i.wave.wave.number }}</a>{% endfor %}</div>
+        {% endfor %}</div>
+      </details>
+      {% endif %}
     </nav>
   </div>
 </section>
@@ -74,7 +88,7 @@
           <button type="submit" class="btn btn-primary w-full">{{ icon("lock") }}Seal results</button>
           <p class="help">Sealing is refused while anyone is still writing. Their time runs out on its own.</p></form>
         {% elif state in ("sealed", "exported", "acknowledged") %}
-        <p class="text-body-sm text-on-surface-variant">Results sealed{% if w.wave.sealed_at %} at <span class="font-mono tnum">{{ w.wave.sealed_at.strftime("%H:%M") }}</span>{% endif %}. Wipe the PCs before the next wave.</p>
+        <p class="text-body-sm text-on-surface-variant">Results sealed{% if w.wave.sealed_at %} at <span class="font-mono tnum">{{ w.wave.sealed_at|local("%H:%M") }}</span>{% endif %}. Wipe the PCs before the next wave.</p>
         {% endif %}
       </section>
 
@@ -123,14 +137,14 @@
         <div class="card-header"><h2 id="sync-h" class="section-title flex items-center gap-xs">{{ icon("cloud_sync", cls="text-primary-container") }}Distributor link</h2>
           <form method="post" action="/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-sm">{{ icon("sync") }}Sync now</button></form></div>
         <dl class="grid grid-cols-2 gap-xs text-body-sm">
-          <dt class="text-on-surface-variant">Last attempt</dt><dd class="font-mono tnum">{{ sync.last_attempt_at.strftime("%H:%M:%S") if sync.last_attempt_at else "never" }}</dd>
-          <dt class="text-on-surface-variant">Last success</dt><dd class="font-mono tnum">{{ sync.last_success_at.strftime("%H:%M:%S") if sync.last_success_at else "never" }}</dd>
+          <dt class="text-on-surface-variant">Last attempt</dt><dd class="font-mono tnum">{{ sync.last_attempt_at|local("%H:%M:%S") if sync.last_attempt_at else "never" }}</dd>
+          <dt class="text-on-surface-variant">Last success</dt><dd class="font-mono tnum">{{ sync.last_success_at|local("%H:%M:%S") if sync.last_success_at else "never" }}</dd>
         </dl>
         {% if sync.last_error %}<div class="mt-sm">{{ alert("danger", sync.last_error) }}</div>{% endif %}
         {% set pending = outbox | selectattr("acknowledged_at", "none") | list %}
         <h3 class="mt-md eyebrow">Results waiting for a receipt</h3>
         {% if pending %}
-        <ul class="mt-xs flex flex-col gap-xs text-body-sm">{% for o in pending %}<li class="flex items-center justify-between gap-sm"><span>Wave {{ o.wave }} · sealed <span class="font-mono tnum">{{ o.created_at.strftime("%H:%M") }}</span></span><span class="badge badge-warn">{{ o.attempts }} attempt{{ "s" if o.attempts != 1 else "" }}</span></li>{% endfor %}</ul>
+        <ul class="mt-xs flex flex-col gap-xs text-body-sm">{% for o in pending %}<li class="flex items-center justify-between gap-sm"><span>Wave {{ o.wave }} · sealed <span class="font-mono tnum">{{ o.created_at|local("%H:%M") }}</span></span><span class="badge badge-warn">{{ o.attempts }} attempt{{ "s" if o.attempts != 1 else "" }}</span></li>{% endfor %}</ul>
         <p class="help mt-xs">Kept on this machine until the distributor confirms it stored them.</p>
         {% else %}<p class="mt-xs text-body-sm text-on-surface-variant">Nothing waiting: every sealed wave has a receipt.</p>{% endif %}
       </section>
@@ -138,7 +152,7 @@
       <section class="card flex flex-col gap-sm" aria-labelledby="ops-h">
         <h2 id="ops-h" class="section-title flex items-center gap-xs">{{ icon("backup", cls="text-primary-container") }}Backup</h2>
         <form method="post" action="/backup"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary w-full">{{ icon("backup") }}Back up the database now</button></form>
-        {% if rejections %}<details><summary class="cursor-pointer text-body-sm">Rejected package files ({{ rejections|length }})</summary><ul class="mt-xs text-body-sm">{% for r in rejections %}<li><span class="font-mono tnum">{{ r.at.strftime("%m-%d %H:%M") }}</span> {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
+        {% if rejections %}<details><summary class="cursor-pointer text-body-sm">Rejected package files ({{ rejections|length }})</summary><ul class="mt-xs text-body-sm">{% for r in rejections %}<li><span class="font-mono tnum">{{ r.at|local("%m-%d %H:%M") }}</span> {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
       </section>
     </aside>
 
@@ -149,7 +163,7 @@
       </section>
       <section class="card" aria-labelledby="ev-h">
         <div class="card-header"><h2 id="ev-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent events</h2></div>
-        <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events %}<li class="flex gap-sm py-xs"><time class="font-mono text-on-surface-variant tnum">{{ e.at.strftime("%H:%M:%S") }}</time><span>{{ e.kind.replace("_", " ") }}{% if e.wave %} · wave {{ e.wave }}{% endif %}</span></li>{% endfor %}</ol>
+        <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events %}<li class="flex gap-sm py-xs"><time class="font-mono text-on-surface-variant tnum">{{ e.at|local("%H:%M:%S") }}</time><span>{{ e.kind.replace("_", " ") }}{% if e.wave %} · wave {{ e.wave }}{% endif %}</span></li>{% endfor %}</ol>
       </section>
     </div>
   </div>

@@ -121,3 +121,37 @@ async def test_the_master_never_shows_or_sends_students_passwords(env, wave_open
     )
     payload = json.dumps(opened.model_dump(mode="json"))
     assert not any(leak in payload for leak in leaks)
+
+
+async def test_a_finished_students_pc_returns_to_sign_in_for_the_next_wave(env, wave_open) -> None:
+    """Sequential waves: the PC frees up a minute after its student finishes; the next wave's
+    student can sign in there once the proctor has sealed this wave and opened theirs."""
+    package_id, sealed = wave_open
+    assert (await _sign_in(env, 1, "s1", PASSWORDS["s1"]))[0] == 200
+    await _pc(env, 1).post("/api/portal/start")
+    await _pc(env, 1).post("/api/portal/submit")
+    status = (await _pc(env, 1).get("/api/portal/status")).json()
+    assert status["state"] == "submitted"  # the student sees it was received
+
+    env.clock.advance(env.settings.SEAT_RELEASE_SECONDS)
+    status = (await _pc(env, 1).get("/api/portal/status")).json()
+    assert status["state"] == "idle" and status.get("student_id") is None  # back to sign-in
+    code, body = await _sign_in(env, 1, "s4", PASSWORDS["s4"])  # wave 2 isn't open yet
+    assert (code, body["signal"]) == (409, "wave_not_open")
+
+    exam = ExamService(env.runtime)
+    await exam.close_wave(package_id, 1)
+    await exam.seal_wave(package_id, 1)
+    await exam.open_wave(package_id, 2, sealed.codes[2])
+    code, body = await _sign_in(env, 1, "s4", PASSWORDS["s4"])
+    assert (code, body["student_id"], body["wave"]) == (200, "s4", 2)
+
+
+async def test_a_pc_whose_student_ran_out_of_time_frees_up_too(env, wave_open) -> None:
+    await _sign_in(env, 2, "s2", PASSWORDS["s2"])
+    await _pc(env, 2).post("/api/portal/start")
+    env.clock.advance(15 * 60 + env.settings.GRACE_SECONDS + 1)  # past the 15-minute deadline
+    await _pc(env, 2).post("/api/portal/submit")  # too late: locked at the deadline
+    assert (await _pc(env, 2).get("/api/portal/status")).json()["state"] == "locked_by_timeout"
+    env.clock.advance(env.settings.SEAT_RELEASE_SECONDS)  # a minute after the deadline
+    assert (await _pc(env, 2).get("/api/portal/status")).json()["state"] == "idle"

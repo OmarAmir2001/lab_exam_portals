@@ -513,6 +513,8 @@ class ExamService:
         now = self._now()
         async with self.rt.db.reader() as session:
             row = await SessionRepo(session).latest_at_seat(seat)
+            if row is not None and self._released(row, now):
+                row = None  # the student finished a while ago: the PC is free for the next one
             wave = entry = package = None
             if row is not None:
                 wave = await WaveRepo(session).get(row.package_id, row.wave)
@@ -703,6 +705,15 @@ class ExamService:
                     session, kind, row.package_id, row.wave, student_id=row.student_id
                 )
         return await self.portal_status(seat)
+
+    def _released(self, row: t.ExamSession, now: datetime) -> bool:
+        """A finished student's PC shows "submitted" / "time is up" for SEAT_RELEASE_SECONDS,
+        then returns to the sign-in screen (even while the wave is still closing)."""
+        if row.state not in (SessionState.SUBMITTED, SessionState.LOCKED_BY_TIMEOUT):
+            return False
+        if row.ended_at is None:
+            return False
+        return now - row.ended_at >= timedelta(seconds=self.rt.settings.SEAT_RELEASE_SECONDS)
 
     @staticmethod
     def _lock(row: t.ExamSession) -> None:

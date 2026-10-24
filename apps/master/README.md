@@ -51,6 +51,14 @@ key isn't a distributor key, or SQLite is older than 3.37.
 5. **Close the wave** when everyone has started (no more starts). Students already writing finish their own time.
 6. **Seal results** once nobody is still writing. The sealed file waits in the outbox until the
    distributor returns a signed receipt; the screen shows what is waiting.
+7. **The next wave** opens only after this one is sealed (waves run one after another). Each PC
+   shows "submitted" or "time is up" for `SEAT_RELEASE_SECONDS` (60) after its student finishes,
+   then returns to the sign-in screen; a next-wave student who signs in early is told the wave
+   isn't open yet.
+
+The waves list at the top is grouped by day (**Today**, Tomorrow, Yesterday, then dates), each
+wave with its opening or planned time; days whose waves are all finished fold under *Earlier
+days*. Every time on the proctor screen is local (`MASTER_TIMEZONE`, default Africa/Cairo).
 
 A PC fails mid-exam? **Move the student to another seat.** Their remaining time is kept and the
 move is logged. A student missing from the roster? **Add them at the desk** (logged and reported).
