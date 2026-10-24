@@ -48,6 +48,7 @@ class EventKind(StrEnum):
     WAVE_CLOSING = "wave_closing"
     WAVE_SEALED = "wave_sealed"
     CHECKED_IN = "checked_in"
+    SIGN_IN_FAILED = "sign_in_failed"
     SEAT_MOVED = "seat_moved"
     ROSTER_ADDED = "roster_added"
     SESSION_STARTED = "session_started"

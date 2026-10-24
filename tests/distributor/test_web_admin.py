@@ -300,6 +300,14 @@ async def test_exam_flow_through_the_console(db, settings, tmp_path: Path) -> No
     )
     assert len(re.findall(r"[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}", codes.text)) == 2
     assert codes.headers["cache-control"] == "no-store"
+    passwords = await admin.client.post(
+        "/admin/exams/cs101-mid/passwords", data={"csrf_token": admin.csrf}
+    )
+    assert passwords.headers["content-type"].startswith("text/csv")
+    assert passwords.headers["cache-control"] == "no-store"
+    lines = passwords.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == "student_id,name,lab,wave,exam_password" and len(lines) == 4
+    assert all(re.search(r",[A-Z2-9]{4}-[A-Z2-9]{4}$", line) for line in lines[1:])
     audit = await admin.client.get("/admin/audit")
     for action in (
         "exam created",
@@ -307,6 +315,7 @@ async def test_exam_flow_through_the_console(db, settings, tmp_path: Path) -> No
         "packages built",
         "packages published",
         "wave codes viewed",
+        "student passwords viewed",
         "lab enrolled",
     ):
         assert action in audit.text

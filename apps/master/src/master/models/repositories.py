@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -142,6 +142,46 @@ class RosterRepo(_Repo):
     async def add_many(self, rows: Sequence[t.RosterEntry]) -> None:
         self.session.add_all(rows)
         await self.session.flush()
+
+    async def sign_in_candidates(self, student_id: str) -> list[t.RosterEntry]:
+        """This student's places, with a password, in the packages ready on this master."""
+        stmt = (
+            select(t.RosterEntry)
+            .join(t.Package, t.Package.package_id == t.RosterEntry.package_id)
+            .where(
+                t.RosterEntry.student_id == student_id,
+                t.RosterEntry.password_hash.is_not(None),
+                t.Package.state == PackageState.READY,
+            )
+            .order_by(t.Package.valid_from)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+
+class SignInFailureRepo(_Repo):
+    async def add(self, at: datetime, seat: int, student_id: str | None) -> None:
+        self.session.add(t.SignInFailure(at=at, seat=seat, student_id=student_id))
+        await self.session.flush()
+
+    async def since(self, since: datetime, *, seat: int, student_id: str | None) -> tuple[int, int]:
+        """Recent failures (for this student, at this PC)."""
+        recent = t.SignInFailure.at >= since
+        at_pc = await self.session.scalar(
+            select(func.count())
+            .select_from(t.SignInFailure)
+            .where(recent, t.SignInFailure.seat == seat)
+        )
+        by_student = 0
+        if student_id is not None:
+            by_student = await self.session.scalar(
+                select(func.count())
+                .select_from(t.SignInFailure)
+                .where(recent, t.SignInFailure.student_id == student_id)
+            )
+        return int(by_student or 0), int(at_pc or 0)
+
+    async def purge_before(self, before: datetime) -> None:
+        await self.session.execute(delete(t.SignInFailure).where(t.SignInFailure.at < before))
 
 
 class SessionRepo(_Repo):

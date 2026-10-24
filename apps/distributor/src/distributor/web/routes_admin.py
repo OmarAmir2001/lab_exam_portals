@@ -853,6 +853,27 @@ async def wave_codes(
     )
 
 
+@router.post("/exams/{exam_id}/passwords")
+async def student_passwords(
+    exam_id: str,
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """A download in answer to a POST (never cached, never in a URL), and audited."""
+    filename, data = await ExamController(session, settings).student_passwords_csv(
+        exam_id, signed_in.user.username
+    )
+    return Response(
+        data,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 # ---- audit ------------------------------------------------------------------------------------
 
 

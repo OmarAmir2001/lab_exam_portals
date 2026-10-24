@@ -17,7 +17,7 @@ No single layer is enough; a student at a PC they control can defeat any browser
 3. **Each PC in exam mode** blocks all outbound traffic except to the master, and USB storage.
 4. **The exam account** has no desktop: its only program is Edge in full-screen kiosk mode, which
    can open the master and nothing else.
-5. **Procedure:** proctors in the room, IDs checked at check-in, PCs wiped between waves.
+5. **Procedure:** proctors in the room, ID cards checked at the PCs, PCs wiped between waves.
 
 ## 1. The lab network (once, by lab IT)
 
@@ -73,8 +73,10 @@ install script.
 Sign every PC into the `exam` account. Each kiosk shows **Welcome, seat N**: check N matches the
 desk label.
 
-**Each wave:** the proctor opens the wave with its code, checks students in (ID card or scanner),
-and students press Start. Everything else is on the proctor screen; see the master README.
+**Each wave:** the proctor opens the wave with its code; students sign in at any free PC with their
+student ID and exam password and press Start. Proctors check ID cards at the PCs (the password
+proves who typed it only as well as students keep it to themselves) and check in by hand anyone
+who can't sign in. Everything else is on the proctor screen; see the master README.
 
 **Between waves** (each PC, as administrator), after the wave is closed:
 ```powershell

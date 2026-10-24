@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "./api/client";
 import type { PortalStatus } from "./api/types";
 import { ExamScreen } from "./ExamScreen";
+import { SignInForm } from "./components/SignInForm";
 import { StateScreen } from "./components/StateScreen";
 import { TopBar } from "./components/TopBar";
 import { useLang } from "./i18n";
@@ -87,6 +88,7 @@ export function App() {
             starting={starting}
             onStart={() => void start()}
             onRetry={() => void refresh()}
+            onSignedIn={setStatus}
           />
         )}
       </div>
@@ -102,6 +104,7 @@ function Waiting({
   starting,
   onStart,
   onRetry,
+  onSignedIn,
 }: {
   status: PortalStatus | null;
   refused: Refusal | null;
@@ -110,6 +113,7 @@ function Waiting({
   starting: boolean;
   onStart: () => void;
   onRetry: () => void;
+  onSignedIn: (status: PortalStatus) => void;
 }) {
   const { t } = useLang();
   if (refused === "pc_pending") {
@@ -158,6 +162,7 @@ function Waiting({
       return (
         <StateScreen icon="person" title={t("idleTitle")} status={status}>
           <p>{t("idleBody", { seat: status.seat })}</p>
+          <SignInForm onSignedIn={onSignedIn} />
         </StateScreen>
       );
     case "checked_in": {

@@ -1,6 +1,7 @@
 """Exams end to end at the distributor: labs, rosters, waves, per-lab sealed packages."""
 
 import io
+import re
 import zipfile
 from datetime import UTC, datetime, timedelta
 
@@ -15,6 +16,7 @@ from exam_core.keys import KeyRole, generate_key_bundle
 from exam_core.limits import ImportLimits
 from exam_core.package import open_meta, open_pool, verify_package
 from exam_core.recipe import Recipe, RecipeRule
+from exam_core.student_auth import verify_exam_password
 from exam_core.wavecode import KdfParams
 
 from tests.distributor.helpers import add_doctor, roster_xlsx, sample_upload
@@ -226,6 +228,64 @@ async def test_reimporting_a_roster_keeps_wave_codes(db, settings) -> None:
     async with db.sessionmaker() as session:
         after = await ExamController(session, settings).wave_codes("cs101-mid", "t")
     assert before == after
+
+
+async def test_students_get_exam_passwords_that_travel_only_as_hashes(db, settings) -> None:
+    await _bank_and_recipe(db, settings, RULES)
+    await _labs(db)
+    await _exam(db, settings)
+    provided = "Sun-Flower 7"  # made up here, as if from the roster source
+    async with db.sessionmaker() as session:
+        await ExamController(session, settings).import_roster(
+            "cs101-mid",
+            "lab-b",
+            roster_xlsx([("2026101", "B1", 1, provided), ("2026102", "B2", 1, None)]),
+            "t",
+        )
+    async with db.sessionmaker() as session:
+        controller = ExamController(session, settings)
+        _, first = await controller.student_passwords_csv("cs101-mid", "t")
+        report = await controller.build_packages("cs101-mid", DISTRIBUTOR, "t")
+    text = first.decode("utf-8-sig")
+    assert first.startswith(b"\xef\xbb\xbf") and provided not in text
+    rows = {line.split(",")[0]: line.split(",")[-1] for line in text.splitlines()[1:]}
+    assert len(rows) == 5 and rows["2026101"].startswith("(the student's password")
+    generated = rows["2026102"]
+    assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", generated)
+
+    from distributor.models.repositories import PackageRepo
+
+    lab_b = next(lab for lab in report.labs if lab.lab_id == "lab-b")
+    async with db.sessionmaker() as session:
+        package = next(
+            p
+            for p in await PackageRepo(session).current_for_exam("cs101-mid")
+            if p.lab_id == "lab-b"
+        )
+    header = verify_package(
+        package.data,
+        distributor_key=DISTRIBUTOR.public(),
+        lab_id="lab-b",
+        now=FROM - timedelta(days=1),
+        max_bytes=10_000_000,
+        min_kdf=KdfParams.interactive(),
+    )
+    assert header.package_id == lab_b.package_id
+    hashes = {r.student_id: r.password_hash for r in open_meta(header, LABS["lab-b"]).roster}
+    assert verify_exam_password(hashes["2026101"], provided)
+    assert verify_exam_password(hashes["2026102"], generated.lower())
+    assert generated not in package.data.decode("latin-1")
+
+    async with db.sessionmaker() as session:  # importing again keeps handed-out passwords
+        await ExamController(session, settings).import_roster(
+            "cs101-mid",
+            "lab-b",
+            roster_xlsx([("2026101", "B1", 1, provided), ("2026102", "B2", 1, None)]),
+            "t",
+        )
+    async with db.sessionmaker() as session:
+        _, again = await ExamController(session, settings).student_passwords_csv("cs101-mid", "t")
+    assert generated in again.decode("utf-8-sig")
 
 
 async def test_enrollment_rules(db, settings) -> None:

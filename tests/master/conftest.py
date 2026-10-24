@@ -23,6 +23,7 @@ from exam_core.package import (
     seal_package,
 )
 from exam_core.recipe import PoolEntry, Recipe, RecipeRule
+from exam_core.student_auth import PasswordKind, hash_exam_password
 from exam_core.timer import MasterClock
 from exam_core.wavecode import KdfParams, generate_wave_code
 from httpx import ASGITransport, AsyncClient
@@ -98,11 +99,19 @@ RECIPE = Recipe(
         RecipeRule(type=QuestionType.TRUE_FALSE, count=1),
     )
 )
+# Exam passwords (made up here): s1 generated, s2 provided by the roster source, s3 none (the
+# proctor checks them in), s4 generated, in wave 2.
+PASSWORDS = {"s1": "ABCD-EFGH", "s2": "Sun-Flower 7", "s4": "WXYZ-2345"}
+_HASHES = {
+    "s1": hash_exam_password(PASSWORDS["s1"], PasswordKind.GENERATED),
+    "s2": hash_exam_password(PASSWORDS["s2"], PasswordKind.PROVIDED),
+    "s4": hash_exam_password(PASSWORDS["s4"], PasswordKind.GENERATED),
+}
 ROSTER = (
-    RosterEntry(student_id="s1", name="طالب أول", wave=1),
-    RosterEntry(student_id="s2", name="Student Two", wave=1),
+    RosterEntry(student_id="s1", name="طالب أول", wave=1, password_hash=_HASHES["s1"]),
+    RosterEntry(student_id="s2", name="Student Two", wave=1, password_hash=_HASHES["s2"]),
     RosterEntry(student_id="s3", name="Student Three", wave=1),
-    RosterEntry(student_id="s4", name="Student Four", wave=2),
+    RosterEntry(student_id="s4", name="Student Four", wave=2, password_hash=_HASHES["s4"]),
 )
 
 

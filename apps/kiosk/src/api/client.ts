@@ -50,6 +50,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   status: () => call<PortalStatus>("GET", "/api/portal/status"),
+  signIn: (studentId: string, password: string) =>
+    call<PortalStatus>("POST", "/api/portal/sign-in", { student_id: studentId, password }),
   start: () => call<PortalStatus>("POST", "/api/portal/start"),
   paper: () => call<PaperView>("GET", "/api/portal/exam"),
   time: () => call<TimeView>("GET", "/api/portal/time"),

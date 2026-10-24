@@ -68,6 +68,9 @@ export class FakeMaster {
   remainingMs = 45 * 60_000;
   saved: Saved[] = [];
   submitted = false;
+  /** Student ID -> exam password the fake accepts (made up here). */
+  passwords: Record<string, string> = { "20240189": "ABCD-EFGH" };
+  signInRefusal: string | null = null;
 
   status(): PortalStatus {
     const base: PortalStatus = {
@@ -118,6 +121,16 @@ export class FakeMaster {
     if (this.wrongSeat) return refuse("wrong_seat", 403);
     if (this.pcState) return refuse(this.pcState, 403);
     if (url.endsWith("/status")) return json(this.status());
+    if (url.endsWith("/sign-in") && method === "POST") {
+      if (this.signInRefusal) return refuse(this.signInRefusal, 409);
+      const body = JSON.parse(String(init?.body)) as { student_id: string; password: string };
+      if (this.state !== "idle") return refuse("seat_taken");
+      if (this.passwords[body.student_id] !== body.password) {
+        return refuse("wrong_credentials", 401);
+      }
+      this.state = "checked_in";
+      return json(this.status());
+    }
     if (url.endsWith("/start") && method === "POST") {
       if (!this.waveOpen) return refuse("wave_not_open");
       this.state = "started";

@@ -6,6 +6,7 @@ restart the proctor re-enters the wave code to admit new students; students alre
 keep going from the papers stored in the database).
 """
 
+import asyncio
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,3 +63,7 @@ class Runtime:
     distributor_key: PublicKeyBundle
     pools: dict[tuple[str, int], PackagePool] = field(default_factory=dict)
     sync: SyncStatus = field(default_factory=SyncStatus)
+    password_checks: asyncio.Semaphore = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.password_checks = asyncio.Semaphore(self.settings.SIGN_IN_PARALLEL_CHECKS)

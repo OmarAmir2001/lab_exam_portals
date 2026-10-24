@@ -94,10 +94,30 @@ class RosterEntry(Base):
     name: Mapped[str] = mapped_column(Text)
     wave: Mapped[int] = mapped_column(Integer)
     added_at_desk: Mapped[bool] = mapped_column(Flag, default=False)
+    # Argon2id of the student's exam password (exam_core.student_auth); None: the proctor
+    # checks this student in.
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     __table_args__ = (
         ForeignKeyConstraint(
             ["package_id", "wave"], ["waves.package_id", "waves.number"], ondelete="CASCADE"
         ),
+        Index("ix_roster_student", "student_id"),
+        STRICT,
+    )
+
+
+class SignInFailure(Base):
+    """A wrong ID or password typed at a PC; recent ones lock that student and that PC out for a
+    while. Never holds what was typed as the password."""
+
+    __tablename__ = "sign_in_failures"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    seat: Mapped[int] = mapped_column(Integer)
+    student_id: Mapped[str | None] = mapped_column(Text, nullable=True)  # None: not a valid ID
+    __table_args__ = (
+        Index("ix_sign_in_failures_student", "student_id", "at"),
+        Index("ix_sign_in_failures_seat", "seat", "at"),
         STRICT,
     )
 

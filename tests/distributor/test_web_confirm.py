@@ -15,6 +15,7 @@ from tests.distributor.test_web_admin import _admin
 NOBODY = "00000000-0000-0000-0000-000000000000"
 GUARDED = [
     ("/admin/exams/cs101-mid/wave-codes", {}, "/admin/exams/cs101-mid"),
+    ("/admin/exams/cs101-mid/passwords", {}, "/admin/exams/cs101-mid"),
     ("/admin/exams/cs101-mid/publish", {}, "/admin/exams/cs101-mid"),
     ("/admin/labs/lab-a/enroll", {}, "/admin/labs"),
     ("/admin/labs/lab-a/revoke", {}, "/admin/labs"),

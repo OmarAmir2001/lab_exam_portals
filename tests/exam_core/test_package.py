@@ -174,9 +174,13 @@ def test_tampered_or_foreign_signed_packages_are_rejected(sealed, keys) -> None:
     "data, reason",
     [
         (b"{not json", PackageRejection.MALFORMED),
-        (b'{"format_version": 1}', PackageRejection.MALFORMED),
+        (b'{"format_version": 2}', PackageRejection.MALFORMED),
+        (  # a package built before student passwords (format 1): rebuild it
+            b'{"format_version": 1, "body": "", "signature": ""}',
+            PackageRejection.WRONG_FORMAT_VERSION,
+        ),
         (
-            b'{"format_version": 2, "body": "", "signature": ""}',
+            b'{"format_version": 3, "body": "", "signature": ""}',
             PackageRejection.WRONG_FORMAT_VERSION,
         ),
         (b"x" * (MAX_BYTES + 1), PackageRejection.TOO_LARGE),

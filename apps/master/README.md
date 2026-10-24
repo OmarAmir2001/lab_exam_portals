@@ -36,9 +36,13 @@ key isn't a distributor key, or SQLite is older than 3.37.
 ## A wave, from the proctor station
 
 1. **Sync** shows the package arrived ("CS101 Midterm, 2 waves").
-2. **Check in** students: type or scan the student ID. The master gives a free seat (or the one
-   you type) and that PC shows "Press Start". Scanning the same card again changes nothing.
-3. **Open the wave** with the code the coordinator gives you (any case; spaces or dashes optional).
+2. **Open the wave** with the code the coordinator gives you (any case; spaces or dashes optional).
+3. **Students sign in** at any free PC with their student ID and exam password (from the
+   coordinator; it is in the sealed package only as a hash). That PC becomes their seat. Wrong
+   tries are limited: `SIGN_IN_MAX_FAILURES` per student ID and `SIGN_IN_MAX_FAILURES_PER_PC` per
+   PC within `SIGN_IN_LOCK_MINUTES`; the lock ends on its own. A student without a password, or
+   locked out, is **checked in** by the proctor instead: type or scan the student ID (a free seat,
+   or the one you type). Checking in the same student again changes nothing.
 4. Students press Start. Each gets their own paper; their own 15 minutes count from Start, capped
    by the wave's cutoff (opening time + duration + `LATE_START_MINUTES`, unless the package sets it).
 5. **Close the wave** when everyone has started (no more starts). Students already writing finish their own time.

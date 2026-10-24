@@ -541,6 +541,11 @@ class ExamRepo(_Repo):
         )
         return set((await self.session.scalars(stmt)).all())
 
+    async def credentials(self, exam_id: str, lab_id: str) -> dict[str, tuple[str, str | None]]:
+        """student_id -> (password hash, generated password) on a lab's current roster."""
+        rows = await self.roster(exam_id, lab_id)
+        return {r.student_id: (r.password_hash, r.exam_password) for r in rows if r.password_hash}
+
     async def remove_lab(self, exam_id: str, lab_id: str) -> None:
         """Its waves, roster, wave codes and packages go with it (ON DELETE CASCADE)."""
         await self.session.execute(
@@ -559,6 +564,7 @@ class ExamRepo(_Repo):
         lab_id: str,
         waves: Sequence[tuple[int, str]],
         entries: Sequence[tuple[str, str, int]],
+        credentials: dict[str, tuple[str, str | None]] | None = None,
     ) -> None:
         """Atomic inside the caller's transaction: old waves and roster go, new ones arrive."""
         await self.session.execute(
@@ -591,7 +597,15 @@ class ExamRepo(_Repo):
         await self.session.flush()
         for start in range(0, len(entries), 500):
             self.session.add_all(
-                t.RosterEntry(exam_id=exam_id, lab_id=lab_id, student_id=s, name=n, wave=w)
+                t.RosterEntry(
+                    exam_id=exam_id,
+                    lab_id=lab_id,
+                    student_id=s,
+                    name=n,
+                    wave=w,
+                    password_hash=(credentials or {}).get(s, (None, None))[0],
+                    exam_password=(credentials or {}).get(s, (None, None))[1],
+                )
                 for s, n, w in entries[start : start + 500]
             )
             await self.session.flush()

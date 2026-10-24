@@ -1,5 +1,6 @@
 """The student portal (lab-side port): the kiosk's files and its API. A PC is identified only by
-its address -> seat (lab.yaml).
+its address -> seat (approved on the proctor screen's Lab PCs page). Students sign in with
+their ID and exam password; the proctor can still check them in.
 
 The kiosk is a display: it never decides time or locking. Every response carries the master's
 view (state, remaining time); every write is checked here.
@@ -25,6 +26,7 @@ from master.web.portal_schemas import (
     PaperView,
     PortalStatus,
     SignalBody,
+    SignIn,
     TimeView,
     strip_none,
 )
@@ -37,6 +39,10 @@ _STATUS_FOR = {
     Signal.PC_PENDING: status.HTTP_403_FORBIDDEN,
     Signal.PC_OUT_OF_SERVICE: status.HTTP_403_FORBIDDEN,
     Signal.NOT_CHECKED_IN: status.HTTP_409_CONFLICT,
+    Signal.WRONG_CREDENTIALS: status.HTTP_401_UNAUTHORIZED,
+    Signal.TOO_MANY_ATTEMPTS: status.HTTP_429_TOO_MANY_REQUESTS,
+    Signal.ALREADY_SIGNED_IN: status.HTTP_409_CONFLICT,
+    Signal.SEAT_TAKEN: status.HTTP_409_CONFLICT,
     Signal.WAVE_NOT_OPEN: status.HTTP_409_CONFLICT,
     Signal.WAVE_NEEDS_CODE: status.HTTP_503_SERVICE_UNAVAILABLE,
     Signal.NOT_STARTED: status.HTTP_409_CONFLICT,
@@ -46,7 +52,7 @@ _STATUS_FOR = {
     Signal.NOT_FOUND: status.HTTP_404_NOT_FOUND,
     Signal.INVALID_ANSWER: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
-ERRORS = {code: {"model": SignalBody} for code in {403, 404, 409, 422, 503}}
+ERRORS = {code: {"model": SignalBody} for code in {401, 403, 404, 409, 422, 429, 503}}
 
 router = APIRouter(prefix="/api/portal", tags=["Portal"], responses=ERRORS)
 
@@ -76,6 +82,13 @@ def service(runtime: Runtime = Depends(get_runtime)) -> ExamService:
 @router.get("/status", response_model=PortalStatus)
 async def portal_status(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
     return strip_none(await exam.portal_status(seat))
+
+
+@router.post("/sign-in", response_model=PortalStatus)
+async def sign_in(
+    body: SignIn, seat: int = Depends(seat_of), exam: ExamService = Depends(service)
+) -> dict:
+    return strip_none(await exam.sign_in(seat, body.student_id, body.password))
 
 
 @router.post("/start", response_model=PortalStatus)

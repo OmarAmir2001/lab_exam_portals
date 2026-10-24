@@ -291,6 +291,11 @@ class RosterEntry(Base):
     lab_id: Mapped[str] = mapped_column(String(32))
     name: Mapped[str] = mapped_column(String(200))
     wave: Mapped[int] = mapped_column(Integer)
+    # exam_core.student_auth hash of the student's exam password (goes into the package)
+    password_hash: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # a generated password, kept (like wave codes) so the coordinator can hand it out; None for
+    # a password provided by the roster source (only its hash is ever stored)
+    exam_password: Mapped[str | None] = mapped_column(String(16), nullable=True)
     __table_args__ = (
         ForeignKeyConstraint(
             ["exam_id", "lab_id", "wave"],

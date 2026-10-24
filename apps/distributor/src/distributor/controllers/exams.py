@@ -1,6 +1,7 @@
 """Exams: labs, rosters with waves, wave codes, building and publishing sealed packages."""
 
 import asyncio
+import csv
 import hashlib
 import io
 import itertools
@@ -26,6 +27,12 @@ from exam_core.package import (
 )
 from exam_core.recipe import PoolError, PoolIssue, PoolPlan, Recipe, build_pool, pool_overlap
 from exam_core.spreadsheet.parser import check_xlsx_container
+from exam_core.student_auth import (
+    MAX_PASSWORD_CHARS,
+    PasswordKind,
+    generate_exam_password,
+    hash_exam_password,
+)
 from exam_core.text import TextError, clean_text
 from exam_core.wavecode import generate_wave_code
 from openpyxl import load_workbook
@@ -34,6 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.banks import public_question
 from distributor.controllers.labs import enrollment_keys
+from distributor.controllers.marks import csv_safe
 from distributor.enums import AuditAction, ExamStatus, RecipeStatus
 from distributor.models import tables as t
 from distributor.models.repositories import (
@@ -51,7 +59,10 @@ from distributor.settings import Settings
 
 STUDENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 EXAM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-ROSTER_COLUMNS = ("student_id", "name", "wave")
+ROSTER_COLUMNS = ("student_id", "name", "wave", "password")
+PASSWORD_CSV_COLUMNS = ("student_id", "name", "lab", "wave", "exam_password")
+PROVIDED_PASSWORD_NOTE = "(the student's password from the roster source)"  # noqa: S105 (a note)
+NO_PASSWORD_NOTE = "(none yet: build the packages)"  # noqa: S105 (a note)
 MAX_ROSTER_ROWS = 2000
 NAME_MAX_CHARS = 200
 HIGH_OVERLAP = 0.8
@@ -71,6 +82,7 @@ class RosterRow:
     student_id: str
     name: str
     wave: int | None
+    password: str | None = None  # provided by the roster source; None: Momtahan generates one
 
 
 def parse_roster(xlsx: bytes, limits: ImportLimits) -> list[RosterRow]:
@@ -144,7 +156,14 @@ def _roster_row(number: int, values: dict[str, Any], problems: list[str]) -> Ros
         if wave < 1:
             problems.append(f"row {number}: wave must be a whole number from 1")
             return None
-    return RosterRow(student_id, name, wave)
+    raw_password = values.get("password")
+    if isinstance(raw_password, float) and raw_password.is_integer():
+        raw_password = int(raw_password)
+    password = str(raw_password).strip() if raw_password is not None else ""
+    if len(password) > MAX_PASSWORD_CHARS:
+        problems.append(f"row {number}: password is longer than {MAX_PASSWORD_CHARS} characters")
+        return None
+    return RosterRow(student_id, name, wave, password or None)
 
 
 class RosterChoice(StrEnum):
@@ -163,6 +182,30 @@ def _check_new_exam(exam_id: str, valid_from: datetime, valid_until: datetime) -
         raise ExamError(["exam IDs are letters, digits, '-' or '_' (e.g. cs101-midterm)"])
     if valid_until <= valid_from:
         raise ExamError(["the end of the window must be after its start"])
+
+
+Credentials = dict[str, tuple[str, str | None]]  # student_id -> (password hash, generated plain)
+
+
+def roster_credentials(
+    students: Sequence[tuple[str, str | None]], keep: Credentials | None = None
+) -> Credentials:
+    """(student_id, provided password or None) -> hash and, for generated ones, the password.
+
+    A provided password is only hashed. A student without one keeps the password generated for
+    them before (`keep`), so slips already printed stay valid; otherwise a new one is generated.
+    CPU-heavy (Argon2id): call it in a worker thread."""
+    keep = keep or {}
+    out: Credentials = {}
+    for student_id, provided in students:
+        if provided:
+            out[student_id] = (hash_exam_password(provided, PasswordKind.PROVIDED), None)
+        elif keep.get(student_id, ("", None))[1]:
+            out[student_id] = keep[student_id]
+        else:
+            plain = generate_exam_password()
+            out[student_id] = (hash_exam_password(plain, PasswordKind.GENERATED), plain)
+    return out
 
 
 def assign_waves(rows: Sequence[RosterRow], seat_count: int) -> list[tuple[str, str, int]]:
@@ -310,6 +353,7 @@ class ExamController:
                 raise ExamError([f"exam {exam_id!r} already exists"])
 
             by_lab: dict[str, list[tuple[str, str, int | None]]] = {}
+            provided: dict[str, str] = {}  # student -> provided password hash (copied as is)
             if roster is not RosterChoice.NEW:
                 keep = None
                 if roster is RosterChoice.MISSED:
@@ -326,6 +370,8 @@ class ExamController:
                         by_lab.setdefault(entry.lab_id, []).append(
                             (entry.student_id, entry.name, wave)
                         )
+                        if entry.password_hash and entry.exam_password is None:
+                            provided[entry.student_id] = entry.password_hash
             labs = (
                 sorted(by_lab) if roster is RosterChoice.MISSED else await exams.lab_ids(source_id)
             )
@@ -353,8 +399,20 @@ class ExamController:
                     raise ExamError([f"no lab {lab_id!r}"])
                 entries = assign_waves([RosterRow(*row) for row in rows], lab.capacity)
                 numbers = sorted({w for _, _, w in entries})
+                # a new exam: new generated passwords; provided ones (hashes) carry over
+                fresh = await asyncio.to_thread(
+                    roster_credentials,
+                    [(sid, None) for sid, _, _ in entries if sid not in provided],
+                )
+                credentials = {
+                    sid: (provided[sid], None) for sid, _, _ in entries if sid in provided
+                }
                 await exams.replace_roster(
-                    exam_id, lab_id, [(n, generate_wave_code()) for n in numbers], entries
+                    exam_id,
+                    lab_id,
+                    [(n, generate_wave_code()) for n in numbers],
+                    entries,
+                    credentials | fresh,
                 )
                 students += len(entries)
             await AuditRepo(self.session).record(
@@ -446,6 +504,11 @@ class ExamController:
 
     async def import_roster(self, exam_id: str, lab_id: str, xlsx: bytes, actor: str) -> int:
         rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.import_limits)
+        keep = await ExamRepo(self.session).credentials(exam_id, lab_id)
+        await end_read(self.session)
+        credentials = await asyncio.to_thread(
+            roster_credentials, [(r.student_id, r.password) for r in rows], keep
+        )
         async with self.session.begin():
             exams = ExamRepo(self.session)
             exam = await exams.get(exam_id, lock=True)
@@ -463,7 +526,11 @@ class ExamController:
                 raise ExamError([f"already in another lab's roster: {', '.join(sorted(clash))}"])
             wave_numbers = sorted({w for _, _, w in entries})
             await exams.replace_roster(
-                exam_id, lab_id, [(n, generate_wave_code()) for n in wave_numbers], entries
+                exam_id,
+                lab_id,
+                [(n, generate_wave_code()) for n in wave_numbers],
+                entries,
+                credentials,
             )
             exam.status = ExamStatus.DRAFT  # packages must be rebuilt
             await AuditRepo(self.session).record(
@@ -481,6 +548,7 @@ class ExamController:
     ) -> BuildReport:
         """One sealed package per lab, each with its own pool. Fails before sealing anything if
         any lab is not ready or the bank cannot fill the recipe."""
+        await self._ensure_passwords(exam_id)
         exams, labs = ExamRepo(self.session), LabRepo(self.session)
         exam = await exams.get(exam_id)
         if exam is None:
@@ -556,7 +624,13 @@ class ExamController:
                     for w in waves
                 ),
                 roster=tuple(
-                    RosterEntry(student_id=r.student_id, name=r.name, wave=r.wave) for r in roster
+                    RosterEntry(
+                        student_id=r.student_id,
+                        name=r.name,
+                        wave=r.wave,
+                        password_hash=r.password_hash,
+                    )
+                    for r in roster
                 ),
             )
             pool = PackagePool(
@@ -657,6 +731,51 @@ class ExamController:
             raise ExamError(
                 ["results have arrived for this exam: its roster and packages are final"]
             )
+
+    async def _ensure_passwords(self, exam_id: str) -> None:
+        """Every student on the roster gets a password before packages are built (rosters
+        imported before passwords existed get generated ones)."""
+        missing = [
+            r.student_id
+            for r in await ExamRepo(self.session).full_roster(exam_id)
+            if r.password_hash is None
+        ]
+        await end_read(self.session)
+        if not missing:
+            return
+        credentials = await asyncio.to_thread(roster_credentials, [(s, None) for s in missing])
+        async with self.session.begin():
+            for row in await ExamRepo(self.session).full_roster(exam_id):
+                if row.password_hash is None and row.student_id in credentials:
+                    row.password_hash, row.exam_password = credentials[row.student_id]
+
+    async def student_passwords_csv(self, exam_id: str, actor: str) -> tuple[str, bytes]:
+        """Every student's exam password, for the coordinator to hand out (the download is
+        logged). Passwords from the roster source were never stored, so they aren't in it."""
+        async with self.session.begin():
+            exam = await ExamRepo(self.session).get(exam_id)
+            if exam is None:
+                raise ExamError([f"no exam {exam_id!r}"])
+            rows = await ExamRepo(self.session).full_roster(exam_id)
+            await AuditRepo(self.session).record(
+                actor,
+                AuditAction.STUDENT_PASSWORDS_VIEWED,
+                exam_id=exam_id,
+                students=len(rows),
+                generated=sum(r.exam_password is not None for r in rows),
+            )
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(PASSWORD_CSV_COLUMNS)
+        for r in sorted(rows, key=lambda r: (r.lab_id, r.wave, r.student_id)):
+            if r.exam_password is not None:
+                password = r.exam_password
+            elif r.password_hash is not None:
+                password = PROVIDED_PASSWORD_NOTE
+            else:
+                password = NO_PASSWORD_NOTE
+            writer.writerow([r.student_id, csv_safe(r.name), r.lab_id, r.wave, password])
+        return f"{exam_id}-student-passwords.csv", out.getvalue().encode("utf-8-sig")
 
     async def wave_codes(self, exam_id: str, actor: str) -> list[tuple[str, int, str]]:
         async with self.session.begin():

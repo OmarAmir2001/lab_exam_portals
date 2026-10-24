@@ -100,6 +100,7 @@ class PackageImporter:
                             name=r.name,
                             wave=r.wave,
                             added_at_desk=False,
+                            password_hash=r.password_hash,
                         )
                         for r in meta.roster
                     ]

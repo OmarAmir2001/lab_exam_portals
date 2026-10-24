@@ -44,6 +44,11 @@ class PaperView(_Model):
     server_now: str
 
 
+class SignIn(_Model):
+    student_id: str = Field(max_length=64)
+    password: str = Field(max_length=200, description="checked on the master, never stored")
+
+
 class AnswerWrite(_Model):
     seq: int = Field(ge=1, le=10**9, description="per-student counter; higher wins")
     answer: StudentAnswer

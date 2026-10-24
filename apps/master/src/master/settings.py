@@ -74,6 +74,13 @@ class Settings(DatabaseSettings):
     TICK_SECONDS: float = Field(2.0, gt=0, le=30)  # timeout sweep and clock-floor heartbeat
     CLOCK_JUMP_WARN_SECONDS: int = Field(2, ge=1)
     ANSWER_MAX_BYTES: int = Field(16 * 1024, gt=0)
+    # Students sign in with their ID and exam password. Wrong tries in the last LOCK minutes
+    # lock that student (and, at the PC limit, that PC) out until they age out; the proctor
+    # can still check the student in.
+    SIGN_IN_MAX_FAILURES: int = Field(5, ge=1, le=100)  # per student ID
+    SIGN_IN_MAX_FAILURES_PER_PC: int = Field(10, ge=1, le=1000)
+    SIGN_IN_LOCK_MINUTES: int = Field(10, ge=1, le=240)
+    SIGN_IN_PARALLEL_CHECKS: int = Field(4, ge=1, le=64)  # password checks at once (CPU, memory)
 
     # --- backups ----------------------------------------------------------------------------
     BACKUP_DIR: Path | None = None  # default DATA_DIR/backups; better: a second disk
