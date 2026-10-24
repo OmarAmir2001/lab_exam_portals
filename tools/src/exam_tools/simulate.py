@@ -12,6 +12,7 @@ ASGI transport per seat). The master knows a PC only by its source address.
 
 import asyncio
 import random
+import ssl
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -179,6 +180,7 @@ async def simulate(
     abandon: int,
     seed: int,
     timeout: float = 10.0,
+    ca: str | None = None,
 ) -> list[StudentRun]:
     """Every listed PC at once. The proctor has opened the wave and checked students in."""
     rng = random.Random(seed)  # noqa: S311 - simulated answers, not security
@@ -186,7 +188,8 @@ async def simulate(
     walk_away = set(rng.sample(seats, min(abandon, len(seats))))
 
     async def one(seat: int) -> StudentRun:
-        transport = httpx.AsyncHTTPTransport(local_address=pcs[seat], retries=1)
+        verify = ssl.create_default_context(cafile=ca) if ca else True  # our CA signs masters
+        transport = httpx.AsyncHTTPTransport(local_address=pcs[seat], retries=1, verify=verify)
         async with httpx.AsyncClient(
             base_url=portal_url, transport=transport, timeout=timeout
         ) as client:

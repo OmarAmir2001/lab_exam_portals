@@ -176,6 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seats", help="only these seats, e.g. 1-24 (default: every seat)")
     p.add_argument("--abandon", type=int, default=0, help="how many walk away without submitting")
     p.add_argument("--seed", type=int, default=2026)
+    p.add_argument("--ca", type=Path, help="our CA certificate (ca.crt), for an HTTPS master")
     p.set_defaults(func=_cmd_simulate)
 
     return parser
@@ -200,7 +201,10 @@ def _cmd_simulate(args: argparse.Namespace) -> None:
         f"simulating {len(pcs)} PCs against {args.portal}: the proctor must have opened the wave "
         "and checked students in on these seats"
     )
-    runs = asyncio.run(simulate.simulate(args.portal, pcs, abandon=args.abandon, seed=args.seed))
+    ca = str(args.ca) if args.ca else None
+    runs = asyncio.run(
+        simulate.simulate(args.portal, pcs, abandon=args.abandon, seed=args.seed, ca=ca)
+    )
     print(simulate.report(runs))
     if any(not r.ok for r in runs):
         raise ToolError("some simulated students hit problems (see above)")
