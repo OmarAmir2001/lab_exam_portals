@@ -135,10 +135,16 @@ class AdminController:
             if user is None:
                 raise AdminError("no such user")
             user.is_active = active
-            if not active:
+            removed: list[str] = []
+            if not active:  # remove access: signed out everywhere, off every subject
                 await SessionRepo(self.session).delete_for_user(user_id)
+                removed = await SubjectRepo(self.session).remove_all_owned_by(user_id)
             await AuditRepo(self.session).record(
-                actor, AuditAction.USER_UPDATED, username=user.username, active=active
+                actor,
+                AuditAction.USER_UPDATED,
+                username=user.username,
+                active=active,
+                subjects_removed=removed,
             )
 
     async def reset_password(self, actor: str, user_id: uuid.UUID, password: str) -> None:

@@ -7,6 +7,8 @@ from distributor.controllers.exams import ExamController, ExamError, RosterChoic
 from distributor.enums import ExamStatus
 from distributor.models import tables as t
 from distributor.models.repositories import ExamRepo, PackageRepo
+from exam_core.enums import QuestionType
+from exam_core.recipe import RecipeRule
 from sqlalchemy import select
 
 from tests.distributor.test_exams_packages import (
@@ -20,11 +22,15 @@ from tests.distributor.test_exams_packages import (
 from tests.distributor.test_web_admin import _admin
 
 LATER = FROM + timedelta(days=14)
+SMALL = (
+    RecipeRule(type=QuestionType.MCQ, count=1),
+    RecipeRule(type=QuestionType.TRUE_FALSE, count=1),
+)
 
 
-async def _published(db, settings) -> None:
+async def _published(db, settings, rules=RULES) -> None:
     """cs101-mid: lab-a (2026001-2026003, 2 seats: waves 1-2) and lab-b (2026101-2026102)."""
-    await _bank_and_recipe(db, settings, RULES)
+    await _bank_and_recipe(db, settings, rules)
     await _labs(db)
     await _exam(db, settings)
     async with db.sessionmaker() as session:
@@ -150,7 +156,8 @@ async def test_only_a_published_exam_can_run_again_and_ids_stay_unique(db, setti
 
 
 async def test_avoiding_repeats_leaves_out_every_question_the_original_used(db, settings) -> None:
-    await _published(db, settings)
+    # a small recipe: the bank can fill it twice over whatever the original's random pools took
+    await _published(db, settings, SMALL)
     await _rerun(db, settings, RosterChoice.SAME, avoid=True)
     async with db.sessionmaker() as session:
         await ExamController(session, settings).build_packages("cs101-makeup", DISTRIBUTOR, "t")

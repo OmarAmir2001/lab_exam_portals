@@ -157,6 +157,20 @@ class SubjectRepo(_Repo):
     async def by_code(self, code: str) -> t.Subject | None:
         return await self.session.scalar(select(t.Subject).where(t.Subject.code == code))
 
+    async def remove_all_owned_by(self, user_id: uuid.UUID) -> list[str]:
+        """Take a person off every subject; returns the subject codes they owned."""
+        codes = list(
+            (
+                await self.session.scalars(
+                    select(t.Subject.code)
+                    .join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id)
+                    .where(t.SubjectOwner.user_id == user_id)
+                )
+            ).all()
+        )
+        await self.session.execute(delete(t.SubjectOwner).where(t.SubjectOwner.user_id == user_id))
+        return codes
+
     async def owned_by(self, code: str, user_id: uuid.UUID) -> t.Subject | None:
         stmt = (
             select(t.Subject)
