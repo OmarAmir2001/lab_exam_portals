@@ -44,6 +44,7 @@ describe("waiting screens follow the master", () => {
     renderKiosk();
     expect(await screen.findByRole("heading", { name: "Welcome" })).toBeTruthy();
     expect(screen.getByText(/This is seat 7/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("10.0.0.17");
   });
 
   it("waits for the wave, then offers Start", async () => {
@@ -72,6 +73,9 @@ describe("writing the exam", () => {
     const matrix = screen.getByRole("navigation", { name: "Question matrix" });
     expect(within(matrix).getAllByRole("button", { name: /^Question \d/ })).toHaveLength(3);
     expect(screen.getByText("0 of 3 answered")).toBeTruthy();
+    // students don't need the PC's address or a per-chapter breakdown (owner's request)
+    expect(document.body.textContent).not.toContain("10.0.0.17");
+    expect(within(matrix).queryByText(/chapter/i)).toBeNull();
   });
 
   it("saves an answer chosen with the keyboard, with the next sequence number", async () => {

@@ -60,10 +60,6 @@ export function Hud({
               <span className="font-mono">
                 {t("seatLine", { seat: status.seat, lab: status.lab_id })}
               </span>
-              <span aria-hidden="true">•</span>
-              <span className="font-mono text-secondary" dir="ltr">
-                {t("pcLine", { address: status.pc_address })}
-              </span>
             </p>
           </div>
         </div>

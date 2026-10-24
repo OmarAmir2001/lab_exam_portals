@@ -30,13 +30,6 @@ export function Matrix({
   const { t } = useLang();
   const answered = cells.filter((c) => c.answered).length;
   const flagged = cells.filter((c) => c.flagged).length;
-  const chapters = new Map<number, { total: number; done: number }>();
-  for (const cell of cells) {
-    const entry = chapters.get(cell.question.chapter) ?? { total: 0, done: 0 };
-    entry.total += 1;
-    entry.done += cell.answered ? 1 : 0;
-    chapters.set(cell.question.chapter, entry);
-  }
 
   return (
     <nav aria-label={t("matrix")} className="card flex flex-col gap-md p-md">
@@ -100,18 +93,6 @@ export function Matrix({
           );
         })}
       </ol>
-      <ul className="flex flex-col gap-xs text-label-md text-on-surface-variant">
-        {[...chapters]
-          .sort(([a], [b]) => a - b)
-          .map(([chapter, { total, done }]) => (
-            <li key={chapter} className="flex items-center justify-between">
-              <span>{t("chapterLine", { chapter })}</span>
-              <span className={done === total ? "font-semibold text-ok tnum" : "tnum"}>
-                {t("chapterProgress", { answered: done, total })}
-              </span>
-            </li>
-          ))}
-      </ul>
     </nav>
   );
 }
@@ -138,7 +119,6 @@ export function SeatCard({
       save.pending ? "font-semibold text-warn" : "font-semibold text-ok",
     ],
     [t("connSeat"), `${status.seat} · ${status.lab_id}`, "font-mono text-on-surface"],
-    [t("connPc"), status.pc_address, "font-mono text-on-surface"],
   ];
   return (
     <section className="panel-low flex flex-col gap-xs p-md">

@@ -52,7 +52,7 @@ export function StateScreen({
         </div>
         {action}
         {status && (
-          <dl className="grid grid-cols-3 gap-sm rounded-md bg-surface-low p-md text-label-md">
+          <dl className="grid grid-cols-2 gap-sm rounded-md bg-surface-low p-md text-label-md">
             <div>
               <dt className="eyebrow">{t("connSeat")}</dt>
               <dd className="font-mono text-headline-sm tnum">{status.seat}</dd>
@@ -61,12 +61,6 @@ export function StateScreen({
               <dt className="eyebrow">{t("connLab")}</dt>
               <dd className="font-mono">
                 <bdi>{status.lab_id}</bdi>
-              </dd>
-            </div>
-            <div>
-              <dt className="eyebrow">{t("connPc")}</dt>
-              <dd className="font-mono">
-                <bdi>{status.pc_address}</bdi>
               </dd>
             </div>
           </dl>
