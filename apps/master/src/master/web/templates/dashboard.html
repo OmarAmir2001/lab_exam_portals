@@ -1,0 +1,184 @@
+{% from "_ui.html" import icon, alert, wave_badge %}
+{% set sync = runtime.sync %}
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Proctor · {{ runtime.lab.lab_id }} · Momtahan</title>
+  <link rel="stylesheet" href="/static/build/momtahan.css">
+  {# htmx would inject its own indicator <style>, which the CSP blocks; ours is in components.css #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body class="flex min-h-dvh flex-col">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="app-header">
+  <div class="mx-auto flex h-16 max-w-[1720px] items-center justify-between gap-md px-gutter">
+    <div class="flex items-center gap-md">
+      <span class="flex size-9 items-center justify-center rounded-md bg-primary-container text-on-primary">{{ icon("shield", cls="size-5") }}</span>
+      <span class="flex flex-col leading-tight">
+        <span class="font-headline text-headline-sm text-primary">Momtahan</span>
+        <span class="flex items-center gap-xs font-mono text-label-sm text-on-surface-variant"><span class="size-2 rounded-full bg-secondary"></span>Lab master · {{ runtime.lab.lab_id }} · {{ seats|length }} seats</span>
+      </span>
+    </div>
+    <span class="hidden rounded-sm bg-primary-container px-md py-xs font-headline text-headline-sm text-on-primary md:inline">Proctor lab monitor</span>
+    <div class="flex items-center gap-sm">
+      <span class="hidden items-center gap-xs rounded-sm bg-surface-low px-md py-xs font-mono text-label-sm text-on-surface-variant lg:flex">{{ icon("schedule", cls="text-secondary") }}Master clock <time class="tnum text-on-surface">{{ now.strftime("%H:%M:%S") }}</time> UTC</span>
+      {% if not runtime.settings.sync_enabled %}<span class="pill pill-neutral">No link configured</span>
+      {% elif sync.paused_reason %}<span class="pill pill-warn">Sync paused: wave running</span>
+      {% elif sync.last_error %}<span class="pill pill-danger">Sync failing</span>
+      {% elif sync.last_success_at %}<span class="pill pill-ok">Distributor synced {{ sync.last_success_at.strftime("%H:%M") }}</span>
+      {% else %}<span class="pill pill-neutral">Not synced yet</span>{% endif %}
+    </div>
+  </div>
+</header>
+
+{% if selected %}
+{% set ex, w = selected %}
+<section class="border-b border-border bg-surface-container">
+  <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
+    <div class="flex items-center gap-md">
+      <span class="flex size-10 items-center justify-center rounded-full bg-primary-container font-headline text-headline-sm text-on-primary tnum">W{{ w.wave.number }}</span>
+      <div class="flex flex-col">
+        <div class="flex flex-wrap items-center gap-xs"><h1 class="font-headline text-headline-sm text-on-surface" dir="auto">{{ ex.meta.exam_title }}</h1><span class="badge badge-neutral">{{ ex.meta.subject }}</span>{{ wave_badge(w.wave.state.value) }}</div>
+        <span class="font-label text-label-sm text-on-surface-variant">Wave {{ w.wave.number }} · {{ ex.meta.duration_seconds // 60 }} minutes per student{% if w.wave.cutoff %} · cutoff <span class="font-mono tnum">{{ w.wave.cutoff.strftime("%H:%M") }}</span> UTC{% endif %} · valid until {{ ex.package.valid_until.strftime("%Y-%m-%d %H:%M") }}</span>
+      </div>
+    </div>
+    <nav aria-label="Waves" class="flex flex-wrap items-center gap-xs">
+      {% for e in exams %}{% for x in e.waves %}
+      <a class="nav-link" href="/?w={{ e.package.package_id }}:{{ x.wave.number }}" {% if x is sameas w %}aria-current="page"{% endif %}><span class="font-mono">{{ e.package.exam_id }}</span> · W{{ x.wave.number }}</a>
+      {% endfor %}{% endfor %}
+    </nav>
+  </div>
+</section>
+{% endif %}
+
+<main id="main" class="mx-auto w-full max-w-[1720px] flex-1 px-gutter py-md">
+  <p id="status" role="status" aria-live="polite" class="mb-md empty:hidden">{% if done %}{{ alert("ok", message(done)) }}{% endif %}</p>
+  {% if error %}<div class="mb-md">{{ alert("danger", message(error)) }}</div>{% endif %}
+
+  {% if not selected %}
+  <section class="card flex flex-col gap-sm">
+    <h1 class="page-title">No exam yet</h1>
+    <p class="text-body-md text-on-surface-variant">No exam package has arrived. Packages are downloaded automatically days before the exam: check the sync status, or press Sync now.</p>
+    <form method="post" action="/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-primary">{{ icon("sync") }}Sync now</button></form>
+  </section>
+  {% else %}
+  {% set ex, w = selected %}
+  {% set pkg = ex.package.package_id %}
+  <div class="grid gap-lg xl:grid-cols-12">
+    <aside class="flex flex-col gap-md xl:col-span-4">
+      <section class="card" aria-labelledby="wave-h">
+        <div class="card-header"><h2 id="wave-h" class="section-title flex items-center gap-xs">{{ icon("play_arrow", cls="text-primary-container") }}Wave {{ w.wave.number }}</h2>{{ wave_badge(w.wave.state.value) }}</div>
+        {% set state = w.wave.state.value %}
+        {% if state == "scheduled" or (state in ("open", "closing") and not w.pool_open) %}
+        <form method="post" action="/waves/open" class="flex flex-col gap-sm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
+          <div class="field">
+            <label class="label" for="code">Wave code</label>
+            <input class="input input-mono text-body-lg" id="code" name="code" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" required maxlength="40" aria-describedby="code-help">
+            <p id="code-help" class="help">{% if state == "scheduled" %}The coordinator gives you this code just before the wave.{% else %}The master restarted: type the code again to let new students start. Students already writing are not affected.{% endif %}</p>
+          </div>
+          <button type="submit" class="btn btn-primary" data-busy-label="Opening… (checking the code takes a moment)">{{ icon("lock_open") }}{% if state == "scheduled" %}Open wave {{ w.wave.number }}{% else %}Re-enter code{% endif %}</button>
+        </form>
+        {% endif %}
+        {% if state == "open" %}
+        <form method="post" action="/waves/close" class="mt-sm"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
+          <button type="submit" class="btn btn-secondary w-full">{{ icon("stop_circle") }}Close wave (no more starts)</button></form>
+        {% elif state == "closing" %}
+        <form method="post" action="/waves/seal" class="mt-sm flex flex-col gap-xs"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
+          <button type="submit" class="btn btn-primary w-full">{{ icon("lock") }}Seal results</button>
+          <p class="help">Sealing is refused while anyone is still writing. Their time runs out on its own.</p></form>
+        {% elif state in ("sealed", "exported", "acknowledged") %}
+        <p class="text-body-sm text-on-surface-variant">Results sealed{% if w.wave.sealed_at %} at <span class="font-mono tnum">{{ w.wave.sealed_at.strftime("%H:%M") }}</span>{% endif %}. Wipe the PCs before the next wave.</p>
+        {% endif %}
+      </section>
+
+      {% if w.wave.state.value in ("scheduled", "open") %}
+      <section class="card" aria-labelledby="checkin-h">
+        <div class="card-header"><h2 id="checkin-h" class="section-title flex items-center gap-xs">{{ icon("person_add", cls="text-primary-container") }}Check in</h2><span class="help">Type or scan the ID card</span></div>
+        <form method="post" action="/checkin" class="flex flex-col gap-sm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}">
+          <div class="field">
+            <label class="label" for="sid">Student ID</label>
+            <input class="input input-mono text-body-lg" id="sid" name="student_id" list="roster" autocomplete="off" required maxlength="32" autofocus>
+            <datalist id="roster">{% for r in w.absent %}<option value="{{ r.student_id }}">{{ r.name }}</option>{% endfor %}</datalist>
+          </div>
+          <div class="field">
+            <label class="label" for="seat">Seat (optional)</label>
+            <input class="input tnum" id="seat" name="seat" inputmode="numeric" maxlength="3" aria-describedby="seat-help">
+            <p id="seat-help" class="help">Empty: the lowest free seat. That PC then shows "Press Start".</p>
+          </div>
+          <button type="submit" class="btn btn-primary">{{ icon("person_add") }}Check in</button>
+        </form>
+        <details class="mt-md border-t border-border pt-sm">
+          <summary class="cursor-pointer font-label text-label-lg">Student missing from the roster</summary>
+          <form method="post" action="/roster/add" class="mt-sm flex flex-col gap-sm"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
+            <div class="field"><label class="label" for="add-id">Student ID</label><input class="input input-mono" id="add-id" name="student_id" required maxlength="32"></div>
+            <div class="field"><label class="label" for="add-name">Name</label><input class="input" id="add-name" name="name" required maxlength="200" dir="auto"></div>
+            <button type="submit" class="btn btn-secondary">{{ icon("add") }}Add to this wave (logged and reported)</button>
+          </form>
+        </details>
+      </section>
+      {% endif %}
+
+      {% if w.people %}
+      <section class="card" aria-labelledby="move-h">
+        <details>
+          <summary id="move-h" class="cursor-pointer font-label text-label-lg">Move a student to another seat (PC failed)</summary>
+          <form method="post" action="/move" class="mt-sm flex flex-col gap-sm"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}">
+            <div class="field"><label class="label" for="mv-s">Student ID</label><input class="input input-mono" id="mv-s" name="student_id" required maxlength="32"></div>
+            <div class="field"><label class="label" for="mv-t">New seat</label><input class="input tnum" id="mv-t" name="seat" inputmode="numeric" required maxlength="3"></div>
+            <button type="submit" class="btn btn-secondary">{{ icon("swap_horiz") }}Move (keeps the remaining time)</button>
+          </form>
+        </details>
+      </section>
+      {% endif %}
+
+      <section class="card" aria-labelledby="sync-h">
+        <div class="card-header"><h2 id="sync-h" class="section-title flex items-center gap-xs">{{ icon("cloud_sync", cls="text-primary-container") }}Distributor link</h2>
+          <form method="post" action="/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-sm">{{ icon("sync") }}Sync now</button></form></div>
+        <dl class="grid grid-cols-2 gap-xs text-body-sm">
+          <dt class="text-on-surface-variant">Last attempt</dt><dd class="font-mono tnum">{{ sync.last_attempt_at.strftime("%H:%M:%S") if sync.last_attempt_at else "never" }}</dd>
+          <dt class="text-on-surface-variant">Last success</dt><dd class="font-mono tnum">{{ sync.last_success_at.strftime("%H:%M:%S") if sync.last_success_at else "never" }}</dd>
+        </dl>
+        {% if sync.last_error %}<div class="mt-sm">{{ alert("danger", sync.last_error) }}</div>{% endif %}
+        {% set pending = outbox | selectattr("acknowledged_at", "none") | list %}
+        <h3 class="mt-md eyebrow">Results waiting for a receipt</h3>
+        {% if pending %}
+        <ul class="mt-xs flex flex-col gap-xs text-body-sm">{% for o in pending %}<li class="flex items-center justify-between gap-sm"><span>Wave {{ o.wave }} · sealed <span class="font-mono tnum">{{ o.created_at.strftime("%H:%M") }}</span></span><span class="badge badge-warn">{{ o.attempts }} attempt{{ "s" if o.attempts != 1 else "" }}</span></li>{% endfor %}</ul>
+        <p class="help mt-xs">Kept on this machine until the distributor confirms it stored them.</p>
+        {% else %}<p class="mt-xs text-body-sm text-on-surface-variant">Nothing waiting: every sealed wave has a receipt.</p>{% endif %}
+      </section>
+
+      <section class="card flex flex-col gap-sm" aria-labelledby="ops-h">
+        <h2 id="ops-h" class="section-title flex items-center gap-xs">{{ icon("backup", cls="text-primary-container") }}Backup</h2>
+        <form method="post" action="/backup"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary w-full">{{ icon("backup") }}Back up the database now</button></form>
+        {% if rejections %}<details><summary class="cursor-pointer text-body-sm">Rejected package files ({{ rejections|length }})</summary><ul class="mt-xs text-body-sm">{% for r in rejections %}<li><span class="font-mono tnum">{{ r.at.strftime("%m-%d %H:%M") }}</span> {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
+      </section>
+    </aside>
+
+    <div class="flex flex-col gap-md xl:col-span-8">
+      <section class="card" aria-labelledby="seats-h">
+        <div class="card-header"><h2 id="seats-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}Lab seats</h2><span class="help">Updates every 5 seconds</span></div>
+        <div id="seats" hx-get="/live/{{ pkg }}/{{ w.wave.number }}" hx-trigger="every 5s" hx-swap="innerHTML">{% include "partials/seat_matrix.html" %}</div>
+      </section>
+      <section class="card" aria-labelledby="ev-h">
+        <div class="card-header"><h2 id="ev-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent events</h2></div>
+        <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events %}<li class="flex gap-sm py-xs"><time class="font-mono text-on-surface-variant tnum">{{ e.at.strftime("%H:%M:%S") }}</time><span>{{ e.kind.replace("_", " ") }}{% if e.wave %} · wave {{ e.wave }}{% endif %}</span></li>{% endfor %}</ol>
+      </section>
+    </div>
+  </div>
+  {% endif %}
+</main>
+<footer class="border-t border-border bg-surface-low">
+  <div class="mx-auto flex max-w-[1720px] flex-col items-center justify-between gap-xs px-gutter py-sm font-label text-label-sm text-on-surface-variant md:flex-row">
+    <span>Momtahan · Lab master {{ runtime.lab.lab_id }}</span>
+    <span class="font-mono">Answers are saved on this master · the exam never depends on the outside link</span>
+  </div>
+</footer>
+</body>
+</html>

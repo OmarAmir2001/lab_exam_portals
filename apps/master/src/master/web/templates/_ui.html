@@ -1,0 +1,33 @@
+{# Momtahan UI macros for the proctor screen (same design system as the distributor). #}
+{% macro icon(name, label=None, cls="") -%}
+<svg class="icon {{ cls }}" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true" focusable="false"{% endif %}><use href="/static/build/icons.svg#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro alert(kind, text, icon_name=None) -%}
+{%- set icons = {"ok": "check_circle", "warn": "warning", "danger": "error", "info": "info"} -%}
+<p class="alert alert-{{ kind }}" {% if kind == "danger" %}role="alert"{% endif %}>{{ icon(icon_name or icons[kind], cls="mt-0.5") }}<span>{{ text }}</span></p>
+{%- endmacro %}
+
+{% set WAVE = {
+  "scheduled": ("badge-neutral", "schedule", "Scheduled"),
+  "open": ("badge-ok", "play_arrow", "Open"),
+  "closing": ("badge-warn", "stop_circle", "Closing"),
+  "sealed": ("badge-info", "lock", "Sealed"),
+  "exported": ("badge-warn", "cloud_sync", "Sent, awaiting receipt"),
+  "acknowledged": ("badge-ok", "verified", "Receipt received"),
+} %}
+{% macro wave_badge(state) -%}
+{%- set s = WAVE[state] -%}<span class="badge {{ s[0] }}">{{ icon(s[1]) }}{{ s[2] }}</span>
+{%- endmacro %}
+
+{% set PERSON = {
+  "checked_in": ("badge-neutral", "person", "checked in"),
+  "started": ("badge-info", "timer", "writing"),
+  "submitted": ("badge-ok", "task_alt", "submitted"),
+  "locked_by_timeout": ("badge-danger", "lock_clock", "locked: time up"),
+} %}
+{% macro person_badge(state) -%}
+{%- set s = PERSON[state] -%}<span class="badge {{ s[0] }}">{{ icon(s[1]) }}{{ s[2] }}</span>
+{%- endmacro %}
+
+{% macro clock(seconds) -%}{{ "%02d:%02d"|format(seconds // 60, seconds % 60) }}{%- endmacro %}

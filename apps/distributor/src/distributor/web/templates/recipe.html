@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, alert, csrf, status_badge with context %}
+{% from "_band.html" import band %}
+{% block title %}Recipe · {{ subject.code }}{% endblock %}
+{% block band %}
+{% call band(name or "New recipe", crumbs=[("Question banks", "/subjects"), (subject.code, "/subjects/" ~ subject.code)], subtitle="Each student's exam follows these rules. Every lab gets a pool about " ~ ("%.1f"|format(request.app.state.settings.POOL_FACTOR)) ~ "× larger, so students get different questions.", badge=status_badge("approved" if locked else "draft") if recipe_id else None) %}
+{% endcall %}
+{% endblock %}
+{% block status %}{% if done %}{{ alert("ok", message(done)) }}{% endif %}{% endblock %}
+{% block content %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card lg:col-span-7" aria-labelledby="rules-h">
+    <div class="card-header"><h2 id="rules-h" class="section-title flex items-center gap-xs">{{ icon("rule", cls="text-primary-container") }}Rules</h2><span class="help">Leave unused rows empty</span></div>
+    {% if signal %}<div class="mb-md">{{ alert("danger", message(signal)) }}</div>{% endif %}
+    <form method="post" action="/subjects/{{ subject.code }}/recipes" class="flex flex-col gap-md" id="recipe-form">
+      {{ csrf() }}
+      {% if recipe_id %}<input type="hidden" name="recipe_id" value="{{ recipe_id }}">{% endif %}
+      <div class="field max-w-form">
+        <label class="label" for="name">Recipe name</label>
+        <input class="input" id="name" name="name" required maxlength="200" value="{{ name or '' }}" dir="auto" {% if locked %}readonly{% endif %}>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="table">
+          <thead><tr><th scope="col" class="w-8">#</th><th scope="col">Type</th><th scope="col">Chapter</th><th scope="col">Difficulty</th><th scope="col" class="w-28">How many</th></tr></thead>
+          <tbody>
+          {% for row in rows %}
+            {% set n = loop.index %}
+            <tr>
+              <td class="font-mono text-on-surface-variant tnum">{{ n }}</td>
+              <td><label class="sr-only" for="t{{ n }}">Rule {{ n }} type</label>
+                <select class="input" id="t{{ n }}" name="rule_type" {% if locked %}disabled{% endif %} {% if row.error %}aria-invalid="true" aria-describedby="e{{ n }}"{% endif %}>
+                  <option value="">-</option>
+                  {% for t in types %}<option value="{{ t.value }}" {% if row.type == t.value %}selected{% endif %}>{{ type_label(t.value) }}</option>{% endfor %}
+                </select></td>
+              <td><label class="sr-only" for="c{{ n }}">Rule {{ n }} chapter</label>
+                <select class="input" id="c{{ n }}" name="rule_chapter" {% if locked %}disabled{% endif %}>
+                  <option value="">Any</option>
+                  {% for c in subject.chapters %}<option value="{{ c }}" {% if row.chapter == c|string %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                </select></td>
+              <td><label class="sr-only" for="d{{ n }}">Rule {{ n }} difficulty</label>
+                <select class="input" id="d{{ n }}" name="rule_difficulty" {% if locked %}disabled{% endif %}>
+                  <option value="">Any</option>
+                  {% for d in difficulties %}<option value="{{ d.value }}" {% if row.difficulty == d.value %}selected{% endif %}>{{ d.value }}</option>{% endfor %}
+                </select></td>
+              <td><label class="sr-only" for="n{{ n }}">Rule {{ n }} count</label>
+                <input class="input tnum" id="n{{ n }}" name="rule_count" type="number" min="1" max="50" inputmode="numeric" value="{{ row.count }}" {% if locked %}disabled{% endif %} {% if row.error %}aria-invalid="true"{% endif %}>
+                {% if row.error %}<p id="e{{ n }}" class="field-error mt-xs">{{ icon("error") }}{{ row.error }}</p>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if not locked %}
+      <div class="flex flex-wrap items-center gap-sm">
+        <button type="button" class="btn btn-secondary" hx-post="/subjects/{{ subject.code }}/recipes/check" hx-include="#recipe-form" hx-target="#check" hx-disabled-elt="this" hx-indicator="#checking">{{ icon("search") }}Check against the bank</button>
+        <span id="checking" class="htmx-indicator items-center gap-xs text-body-sm text-on-surface-variant" role="status">{{ icon("sync") }}Checking…</span>
+        <button type="submit" class="btn btn-primary ms-auto" data-busy-label="Saving…">Save draft</button>
+      </div>
+      {% else %}
+      {{ alert("info", "Approved recipes cannot be edited. Create a new recipe to change the rules.", "lock") }}
+      {% endif %}
+    </form>
+  </section>
+
+  <aside class="flex flex-col gap-lg lg:col-span-5">
+    <section id="check" aria-live="polite">{% if check %}{% include "partials/recipe_check.html" %}{% else %}<div class="card text-body-md text-on-surface-variant">Press "Check against the bank" to see whether the bank can fill these rules for every lab.</div>{% endif %}</section>
+    {% if recipe_id and not locked %}
+    <form method="post" action="/subjects/{{ subject.code }}/recipes/{{ recipe_id }}/approve" class="card flex flex-col gap-sm">
+      {{ csrf() }}
+      <span class="section-title">Approve this recipe</span>
+      <p class="help">Exams are built only from approved recipes. Approved recipes cannot be edited.</p>
+      <button type="submit" class="btn btn-primary" data-busy-label="Approving…">{{ icon("verified") }}Approve recipe</button>
+    </form>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,258 @@
+"""The proctor's admin UI (Jinja2 + HTMX), on its own port, answering only to the proctor station.
+
+Protection: the address allowlist (the proctor station), plus a per-process CSRF token and an
+Origin check on every form, so a web page opened on that PC cannot drive the admin port.
+"""
+
+import ipaddress
+import secrets
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, status
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+from master.controllers.backup import backup_database
+from master.controllers.exam import ExamService
+from master.enums import EventKind
+from master.models.repositories import EventRepo, OutboxRepo, PackageRepo
+from master.runtime import Runtime
+from master.signals import Signal, SignalError
+from master.web.common import SecurityHeaders, get_runtime
+from master.web.messages import MESSAGES, message
+
+HERE = Path(__file__).parent
+templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.globals.update(message=message)
+UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+router = APIRouter(tags=["Proctor"])
+
+
+class ProctorOnly(BaseHTTPMiddleware):
+    def __init__(self, app: FastAPI, runtime: Runtime) -> None:
+        super().__init__(app)
+        self.allowed = set(runtime.settings.ADMIN_ALLOWED_ADDRESSES)
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        host = request.client.host if request.client else ""
+        try:
+            allowed = ipaddress.ip_address(host) in self.allowed
+        except ValueError:
+            allowed = False
+        if not allowed:
+            return PlainTextResponse(message(Signal.FORBIDDEN), status.HTTP_403_FORBIDDEN)
+        if request.method in UNSAFE:
+            origin = request.headers.get("origin")
+            if origin is not None and origin.split("://", 1)[-1] != request.headers.get("host"):
+                return PlainTextResponse(message(Signal.CSRF_FAILED), status.HTTP_403_FORBIDDEN)
+        return await call_next(request)
+
+
+async def require_csrf(request: Request) -> None:
+    given = request.headers.get("X-CSRF-Token")
+    if given is None:
+        value = (await request.form()).get("csrf_token")
+        given = value if isinstance(value, str) else None
+    if given is None or not secrets.compare_digest(given, request.app.state.csrf_token):
+        raise SignalError(Signal.CSRF_FAILED)
+
+
+def _back(
+    done: Signal | None = None, error: SignalError | None = None, wave: str | None = None
+) -> Response:
+    params = {"w": wave} if wave else {}
+    if error is not None:
+        params["error"] = error.signal.value
+    elif done is not None:
+        params["done"] = done.value
+    query = urlencode(params)
+    return RedirectResponse(f"/?{query}" if query else "/", status.HTTP_303_SEE_OTHER)
+
+
+async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
+    exam = ExamService(runtime)
+    async with runtime.db.reader() as session:
+        outbox = await OutboxRepo(session).all()
+        events = await EventRepo(session).latest(25)
+        rejections = await PackageRepo(session).rejections(5)
+    return {
+        "runtime": runtime,
+        "csrf_token": request.app.state.csrf_token,
+        "exams": await exam.overview(),
+        "outbox": outbox,
+        "events": events,
+        "rejections": rejections,
+        "now": runtime.clock.now(),
+        "seats": sorted(runtime.lab.seats),
+        "message": message,
+    }
+
+
+RUNNING = ("open", "closing")
+WAITING = ("scheduled",)
+
+
+def select_wave(exams: list[dict[str, Any]], wanted: str | None) -> tuple[Any, Any] | None:
+    """The wave the screen shows: the one asked for, else a running one, else the next one."""
+    pairs = [(e, w) for e in exams for w in e["waves"]]
+    if wanted:
+        for e, w in pairs:
+            if f"{e['package'].package_id}:{w['wave'].number}" == wanted:
+                return e, w
+    for states in (RUNNING, WAITING):
+        for e, w in pairs:
+            if w["wave"].state.value in states:
+                return e, w
+    return pairs[-1] if pairs else None
+
+
+@router.get("/")
+async def dashboard(
+    request: Request,
+    done: str | None = None,
+    error: str | None = None,
+    w: str | None = Query(None, max_length=48),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    ctx = await _context(request, runtime)
+    selected = select_wave(ctx["exams"], w)
+    return templates.TemplateResponse(
+        request, "dashboard.html", {**ctx, "done": done, "error": error, "selected": selected}
+    )
+
+
+@router.get("/live/{package_id}/{wave}")
+async def live(
+    request: Request, package_id: str, wave: int, runtime: Runtime = Depends(get_runtime)
+) -> Response:
+    """HTMX: one wave's counts and people table. Only this refreshes, never the forms, so a
+    proctor typing or scanning a student ID never loses what they typed."""
+    for exam in await ExamService(runtime).overview():
+        if exam["package"].package_id != package_id:
+            continue
+        for w in exam["waves"]:
+            if w["wave"].number == wave:
+                return templates.TemplateResponse(request, "partials/seat_matrix.html", {"w": w})
+    raise SignalError(Signal.NOT_FOUND)
+
+
+async def _act(runtime: Runtime, done: Signal, work: Any, wave: str | None = None) -> Response:
+    try:
+        await work(ExamService(runtime))
+    except SignalError as exc:
+        return _back(error=exc, wave=wave)
+    return _back(done, wave=wave)
+
+
+@router.post("/waves/open", dependencies=[Depends(require_csrf)])
+async def open_wave(
+    package_id: str = Form(max_length=32),
+    wave: int = Form(ge=1),
+    code: str = Form(max_length=40),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _act(
+        runtime, Signal.OK, lambda s: s.open_wave(package_id, wave, code), f"{package_id}:{wave}"
+    )
+
+
+@router.post("/waves/close", dependencies=[Depends(require_csrf)])
+async def close_wave(
+    package_id: str = Form(max_length=32),
+    wave: int = Form(ge=1),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _act(
+        runtime, Signal.OK, lambda s: s.close_wave(package_id, wave), f"{package_id}:{wave}"
+    )
+
+
+@router.post("/waves/seal", dependencies=[Depends(require_csrf)])
+async def seal_wave(
+    package_id: str = Form(max_length=32),
+    wave: int = Form(ge=1),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _act(
+        runtime, Signal.OK, lambda s: s.seal_wave(package_id, wave), f"{package_id}:{wave}"
+    )
+
+
+@router.post("/checkin", dependencies=[Depends(require_csrf)])
+async def check_in(
+    package_id: str = Form(max_length=32),
+    student_id: str = Form(max_length=32),
+    seat: str = Form(""),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    chosen = int(seat) if seat.strip().isdigit() else None
+    return await _act(runtime, Signal.OK, lambda s: s.check_in(package_id, student_id, chosen))
+
+
+@router.post("/move", dependencies=[Depends(require_csrf)])
+async def move(
+    package_id: str = Form(max_length=32),
+    student_id: str = Form(max_length=32),
+    seat: int = Form(ge=1),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _act(runtime, Signal.OK, lambda s: s.move_seat(package_id, student_id, seat))
+
+
+@router.post("/roster/add", dependencies=[Depends(require_csrf)])
+async def add_student(
+    package_id: str = Form(max_length=32),
+    student_id: str = Form(max_length=32),
+    name: str = Form(max_length=200),
+    wave: int = Form(ge=1),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return await _act(
+        runtime, Signal.OK, lambda s: s.add_to_roster(package_id, student_id, name, wave)
+    )
+
+
+@router.post("/sync", dependencies=[Depends(require_csrf)])
+async def sync_now(request: Request, runtime: Runtime = Depends(get_runtime)) -> Response:
+    trigger = getattr(request.app.state, "sync_now", None)
+    if trigger is not None:
+        trigger.set()
+    return _back(Signal.OK)
+
+
+@router.post("/backup", dependencies=[Depends(require_csrf)])
+async def backup(runtime: Runtime = Depends(get_runtime)) -> Response:
+    now = runtime.clock.now()
+    path = await backup_database(runtime.db.path, runtime.settings.backup_dir, now)
+    async with runtime.db.writer() as session, session.begin():
+        await EventRepo(session).record(now, EventKind.BACKUP, file=path.name)
+    return _back(Signal.OK)
+
+
+def create_admin_app(runtime: Runtime) -> FastAPI:
+    app = FastAPI(title="Lab master admin", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.runtime = runtime
+    app.state.csrf_token = secrets.token_urlsafe(32)
+    app.state.sync_now = None
+    app.add_middleware(ProctorOnly, runtime=runtime)
+    app.add_middleware(SecurityHeaders)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.include_router(router)
+
+    @app.get("/api/v1/health")
+    async def health() -> dict[str, str]:
+        return {"signal": Signal.OK.value}
+
+    @app.exception_handler(SignalError)
+    async def _signal(request: Request, exc: SignalError) -> Response:
+        return _back(error=exc)
+
+    return app
+
+
+__all__ = ["MESSAGES", "create_admin_app"]

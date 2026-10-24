@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, alert with context %}
+{% set TABS = [("overview", "/admin", "Overview", "monitor"), ("users", "/admin/users", "People", "group"), ("subjects", "/admin/subjects", "Subjects", "menu_book"), ("labs", "/admin/labs", "Labs", "lab_profile"), ("exams", "/admin/exams", "Exams", "quiz"), ("audit", "/admin/audit", "Audit log", "history"), ("settings", "/admin/settings", "Settings", "settings")] %}
+{% block band %}
+<section class="border-b border-border bg-surface-container">
+  <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
+    <div class="flex flex-col gap-xs">
+      <span class="eyebrow">Admin console</span>
+      <h1 class="page-title">{% block heading %}{% endblock %}</h1>
+    </div>
+    <nav aria-label="Admin sections" class="flex flex-wrap items-center gap-xs">
+      {% for key, href, label, ic in TABS %}<a class="nav-link inline-flex items-center gap-xs" href="{{ href }}" {% if tab == key %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+</section>
+{% endblock %}
+{% block status %}{% if done %}{{ alert("ok", done) }}{% endif %}{% if error %}{{ alert("danger", error) }}{% endif %}{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, alert with context %}
+{% from "_band.html" import band %}
+{% block title %}Retired questions · {{ subject.code }}{% endblock %}
+{% block band %}{{ band("Retired questions", crumbs=[("Question banks", "/subjects"), (subject.code, "/subjects/" ~ subject.code), ("Bank", "/subjects/" ~ subject.code ~ "/questions")], subtitle="Hidden from the bank and from new exams, kept so the exams that used them still mark. Restore one to use it again.") }}{% endblock %}
+{% block status %}{% if done %}{{ alert("ok", done) }}{% endif %}{% if error %}{{ alert("danger", error) }}{% endif %}{% endblock %}
+{% block content %}
+{% if questions %}
+<div class="grid gap-md xl:grid-cols-2">
+  {% for row, q in questions %}
+    <div class="flex flex-col">
+    {% with number = loop.index, source = row.id ~ " · version " ~ row.version ~ " · retired " ~ (row.retired_at|local), edits = None, key = None %}{% include "partials/question.html" %}{% endwith %}
+    {% with uses = usage.get(row.id, []), retired = True %}{% include "_question_actions.html" %}{% endwith %}
+    </div>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card"><p class="text-body-md text-on-surface-variant">No retired questions.</p></section>
+{% endif %}
+{% endblock %}

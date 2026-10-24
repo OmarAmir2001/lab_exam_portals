@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status_badge with context %}
+{% from "_band.html" import band %}
+{% block title %}Results{% endblock %}
+{% block band %}{{ band("Results", subtitle=("Every exam, with how many waves have reported back." if user.role.value == "admin" else "Exams of the subjects you own, with how many waves have reported back.")) }}{% endblock %}
+{% block content %}
+<p class="mb-sm"><a class="btn btn-link" href="/results{{ '' if archived else '?archived=true' }}">{{ icon("history") }}{{ "Back to current exams" if archived else "Show archived exams" }}</a></p>
+{% if exams %}
+<div class="card overflow-x-auto p-0">
+  <table class="table">
+    <thead>
+      <tr><th scope="col">Exam</th><th scope="col">Subject</th><th scope="col">Window ({{ timezone_name }})</th><th scope="col">Status</th><th scope="col" class="num">Waves received</th><th scope="col"><span class="sr-only">Open</span></th></tr>
+    </thead>
+    <tbody>
+      {% for exam, subject, received, expected in exams %}
+      <tr>
+        <td><a class="font-semibold text-secondary hover:underline" href="/results/{{ exam.id }}" dir="auto">{{ exam.title }}</a><div class="font-mono text-label-sm text-on-surface-variant">{{ exam.id }}</div></td>
+        <td><span class="badge badge-info">{{ subject }}</span></td>
+        <td class="font-mono text-label-md">{{ exam.valid_from|local }} → {{ exam.valid_until|local }}</td>
+        <td>{{ status_badge(exam.status.value) }}</td>
+        <td class="num">
+          {% if expected == 0 %}<span class="text-on-surface-variant">No roster</span>
+          {% elif received == expected %}<span class="badge badge-ok">{{ icon("check_circle") }}{{ received }} of {{ expected }}</span>
+          {% elif received == 0 and now < exam.valid_until %}<span class="badge badge-neutral">{{ icon("schedule") }}{{ received }} of {{ expected }}</span>
+          {% else %}<span class="badge badge-warn">{{ icon("warning") }}{{ received }} of {{ expected }}</span>{% endif %}
+        </td>
+        <td class="text-end"><a class="btn btn-secondary btn-sm" href="/results/{{ exam.id }}">Open{{ icon("arrow_forward", cls="icon-directional") }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<section class="card flex flex-col items-start gap-sm">
+  <span class="section-title">No exams yet</span>
+  <p class="text-body-md text-on-surface-variant">{{ "No exams have been created." if user.role.value == "admin" else "None of your subjects has an exam yet. The exam coordinator creates exams from your approved recipes." }}</p>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,4 @@
+/* Lab master: the proctor screen (Jinja templates). */
+@import "./momtahan.css";
+@source "../../apps/master/src/master/web/templates";
+@source "../../apps/master/src/master/web/static/js";

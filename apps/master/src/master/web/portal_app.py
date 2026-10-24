@@ -1,0 +1,173 @@
+"""The student portal (lab-side port): the kiosk's files and its API. A PC is identified only by
+its address -> seat (lab.yaml).
+
+The kiosk is a display: it never decides time or locking. Every response carries the master's
+view (state, remaining time); every write is checked here.
+"""
+
+import re
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, FastAPI, Request, status
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+
+from master.controllers.exam import ExamService
+from master.runtime import Runtime
+from master.signals import Signal, SignalError
+from master.web.common import SecurityHeaders, get_runtime
+from master.web.portal_schemas import (
+    AnswerSaved,
+    AnswerWrite,
+    PaperView,
+    PortalStatus,
+    SignalBody,
+    TimeView,
+    strip_none,
+)
+
+KIOSK_DIR = Path(__file__).parent / "kiosk"  # built by `npm run build` (apps/kiosk)
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+_STATUS_FOR = {
+    Signal.WRONG_SEAT: status.HTTP_403_FORBIDDEN,
+    Signal.NOT_CHECKED_IN: status.HTTP_409_CONFLICT,
+    Signal.WAVE_NOT_OPEN: status.HTTP_409_CONFLICT,
+    Signal.WAVE_NEEDS_CODE: status.HTTP_503_SERVICE_UNAVAILABLE,
+    Signal.NOT_STARTED: status.HTTP_409_CONFLICT,
+    Signal.ALREADY_FINISHED: status.HTTP_409_CONFLICT,
+    Signal.TIME_UP: status.HTTP_409_CONFLICT,
+    Signal.UNKNOWN_QUESTION: status.HTTP_404_NOT_FOUND,
+    Signal.NOT_FOUND: status.HTTP_404_NOT_FOUND,
+    Signal.INVALID_ANSWER: status.HTTP_422_UNPROCESSABLE_CONTENT,
+}
+ERRORS = {code: {"model": SignalBody} for code in {403, 404, 409, 422, 503}}
+
+router = APIRouter(prefix="/api/portal", tags=["Portal"], responses=ERRORS)
+
+
+def seat_of(request: Request, runtime: Runtime = Depends(get_runtime)) -> int:
+    seat = runtime.lab.seat_for(request.client.host if request.client else None)
+    if seat is None:
+        raise SignalError(Signal.WRONG_SEAT)
+    return seat
+
+
+def service(runtime: Runtime = Depends(get_runtime)) -> ExamService:
+    return ExamService(runtime)
+
+
+@router.get("/status", response_model=PortalStatus)
+async def portal_status(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+    return strip_none(await exam.portal_status(seat))
+
+
+@router.post("/start", response_model=PortalStatus)
+async def start(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+    return strip_none(await exam.start(seat))
+
+
+@router.get("/exam", response_model=PaperView)
+async def paper(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+    return await exam.paper(seat)
+
+
+@router.put("/answers/{question_id}", response_model=AnswerSaved)
+async def save_answer(
+    question_id: str,
+    request: Request,
+    seat: int = Depends(seat_of),
+    exam: ExamService = Depends(service),
+    runtime: Runtime = Depends(get_runtime),
+) -> dict:
+    claimed = request.headers.get("content-length")
+    if claimed is None or not claimed.isdigit() or int(claimed) > runtime.settings.ANSWER_MAX_BYTES:
+        raise SignalError(Signal.INVALID_ANSWER, "answer too large or no Content-Length")
+    body = AnswerWrite.model_validate_json(await request.body())
+    outcome = await exam.save_answer(
+        seat, question_id, body.seq, body.answer.model_dump(mode="json")
+    )
+    return {
+        "signal": outcome.signal.value,
+        "seq": outcome.seq,
+        "remaining_ms": outcome.remaining_ms,
+    }
+
+
+@router.get("/time", response_model=TimeView)
+async def time(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+    view = await exam.portal_status(seat)
+    return strip_none({k: view.get(k) for k in ("state", "remaining_ms", "deadline", "server_now")})
+
+
+@router.post("/submit", response_model=PortalStatus)
+async def submit(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+    return strip_none(await exam.submit(seat))
+
+
+@router.get("/images/{digest}", response_class=Response)
+async def image(
+    digest: str, seat: int = Depends(seat_of), exam: ExamService = Depends(service)
+) -> Response:
+    if not SHA256_RE.fullmatch(digest):
+        raise SignalError(Signal.NOT_FOUND)
+    media_type, data = await exam.image(seat, digest)
+    return Response(data, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
+
+
+NOT_BUILT = """<!doctype html><html lang="en"><meta charset="utf-8"><title>Momtahan</title>
+<body><h1>The kiosk is not built</h1><p>Run <code>npm run build</code> in the repository, then
+reload. The portal API is running.</p></body></html>"""
+
+
+def create_portal_app(runtime: Runtime) -> FastAPI:
+    app = FastAPI(title="Momtahan portal", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.runtime = runtime
+    app.add_middleware(SecurityHeaders)
+    app.include_router(router)
+
+    @app.get("/api/v1/health")
+    async def health() -> dict[str, str]:
+        return {"signal": Signal.OK.value}
+
+    assets = KIOSK_DIR / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="kiosk-assets")
+
+    @app.get("/", include_in_schema=False)
+    async def kiosk() -> Response:
+        index = KIOSK_DIR / "index.html"
+        if not index.is_file():
+            return HTMLResponse(NOT_BUILT, status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return FileResponse(index, headers={"Cache-Control": "no-store"})
+
+    @app.exception_handler(SignalError)
+    async def _signal(request: Request, exc: SignalError) -> Response:
+        return JSONResponse(
+            {"signal": exc.signal.value},
+            status_code=_STATUS_FOR.get(exc.signal, status.HTTP_400_BAD_REQUEST),
+        )
+
+    @app.exception_handler(ValidationError)
+    async def _invalid(request: Request, exc: ValidationError) -> Response:
+        return JSONResponse(
+            {"signal": Signal.INVALID_ANSWER.value},
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+    return app
+
+
+def portal_openapi() -> dict:
+    """The contract the kiosk is generated from (`uv run python -m master.web.portal_app`)."""
+    app = FastAPI(title="Momtahan portal", version="1")
+    app.include_router(router)
+    return app.openapi()
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    sys.stdout.write(json.dumps(portal_openapi(), indent=2, sort_keys=True) + "\n")

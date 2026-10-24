@@ -1,0 +1,4 @@
+/* Distributor: doctors' pages and the admin console (Jinja templates). */
+@import "./momtahan.css";
+@source "../../apps/distributor/src/distributor/web/templates";
+@source "../../apps/distributor/src/distributor/web/static/js";

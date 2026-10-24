@@ -1,0 +1,38 @@
+{# One wave's seat matrix (refreshes itself every 5 s; never contains forms). Context: w. #}
+{% from "_ui.html" import icon, person_badge, clock %}
+{% set people = w.people %}
+<div class="flex flex-wrap items-center gap-xs font-label text-label-md text-on-surface-variant" aria-label="Wave summary">
+  <span class="badge badge-neutral">{{ w.roster|length }} on the roster</span>
+  <span class="badge badge-neutral">{{ people|length }} checked in</span>
+  <span class="badge badge-info">{{ people|selectattr("state", "equalto", "started")|list|length }} writing</span>
+  <span class="badge badge-ok">{{ people|selectattr("state", "equalto", "submitted")|list|length }} submitted</span>
+  <span class="badge badge-danger">{{ people|selectattr("state", "equalto", "locked_by_timeout")|list|length }} locked by time</span>
+  <span class="badge badge-neutral">{{ w.absent|length }} not here yet</span>
+</div>
+<ul class="mt-sm grid grid-cols-2 gap-sm sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" aria-label="Seats">
+  {% for s in w.seats %}
+  {% set p = s.person %}
+  <li class="seat-tile" data-state="{{ p.state if p else 'free' }}">
+    <div class="flex items-center justify-between gap-xs">
+      <span class="font-headline text-headline-sm tnum">PC-{{ "%02d"|format(s.seat) }}</span>
+      <span class="font-mono text-label-sm text-on-surface-variant">{{ s.address }}</span>
+    </div>
+    {% if p %}
+      <span class="truncate font-semibold text-on-surface" title="{{ p.name }}"><bdi>{{ p.name }}</bdi></span>
+      <span class="font-mono text-label-sm text-on-surface-variant">ID {{ p.student_id }}</span>
+      <div class="flex flex-wrap items-center justify-between gap-xs">
+        {{ person_badge(p.state) }}
+        {% if p.remaining_s is not none %}<span class="font-mono text-label-md font-bold tnum {{ 'text-danger' if p.remaining_s <= 120 else ('text-warn' if p.remaining_s <= 300 else 'text-ink') }}">{{ icon("timer") }} {{ clock(p.remaining_s) }}</span>{% endif %}
+      </div>
+      {% if p.total %}
+      <div class="flex items-center gap-xs" aria-label="{{ p.answered }} of {{ p.total }} answered">
+        <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-high"><span class="block h-full rounded-full bg-secondary progress-{{ (p.answered * 10 // p.total) * 10 }}"></span></span>
+        <span class="font-mono text-label-sm tnum">{{ p.answered }}/{{ p.total }}</span>
+      </div>
+      {% endif %}
+    {% else %}
+      <span class="flex items-center gap-xs">{{ icon("monitor") }}Free</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>

@@ -1,0 +1,30 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, metric with context %}
+{% block title %}Admin console{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block content %}
+{% set o = overview %}
+<div class="grid gap-md sm:grid-cols-2 xl:grid-cols-4">
+  {{ metric(o.users.get("doctor", 0), "Active doctors", "neutral", "group") }}
+  {{ metric(o.subjects, "Subjects", "neutral", "menu_book") }}
+  {{ metric(o.labs_enrolled ~ " / " ~ o.labs_total, "Labs enrolled", "ok" if o.labs_enrolled == o.labs_total and o.labs_total else "warn", "lab_profile") }}
+  {{ metric(o.exams.get("published", 0), "Exams published", "ok", "publish") }}
+</div>
+<div class="mt-lg grid gap-lg lg:grid-cols-12">
+  <section class="card lg:col-span-7" aria-labelledby="res-h">
+    <div class="card-header"><h2 id="res-h" class="section-title flex items-center gap-xs">{{ icon("cloud_done", cls="text-primary-container") }}Results received from labs</h2></div>
+    {% if o.results %}
+    <table class="table">
+      <thead><tr><th scope="col">Exam</th><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col" class="num">Checked in</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Locked</th><th scope="col">Received</th></tr></thead>
+      <tbody>{% for r in o.results %}{% set n = r.payload.counts %}
+        <tr><td class="font-mono">{{ r.exam_id }}</td><td class="font-mono">{{ r.lab_id }}</td><td class="num">{{ r.wave }}</td><td class="num">{{ n.checked_in }}/{{ n.roster }}</td><td class="num">{{ n.submitted }}</td><td class="num">{{ n.locked_by_timeout }}</td><td class="font-mono tnum">{{ r.received_at|local }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="text-body-md text-on-surface-variant">No results yet. Sealed waves arrive here when each lab master syncs.</p>{% endif %}
+  </section>
+  <section class="card lg:col-span-5" aria-labelledby="aud-h">
+    <div class="card-header"><h2 id="aud-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent activity</h2><a class="btn btn-link" href="/admin/audit">Full log{{ icon("arrow_forward", cls="icon-directional") }}</a></div>
+    <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in o.audit %}<li class="flex flex-wrap gap-x-sm py-xs"><time class="font-mono text-on-surface-variant tnum">{{ e.at|local("%m-%d %H:%M") }}</time><span class="font-semibold">{{ e.actor }}</span><span>{{ e.action.value.replace("_", " ") }}</span></li>{% endfor %}</ol>
+  </section>
+</div>
+{% endblock %}

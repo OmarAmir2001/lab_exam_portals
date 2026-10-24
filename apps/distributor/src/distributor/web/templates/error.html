@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block title %}Something went wrong{% endblock %}
+{% block content %}
+<section class="card mx-auto flex max-w-panel flex-col items-start gap-md">
+  <span class="flex size-12 items-center justify-center rounded-lg bg-danger-bg text-danger">{{ icon("error", cls="size-7") }}</span>
+  <h1 class="page-title">{% if signal %}{{ message(signal) or "That did not work." }}{% else %}Something went wrong on our side.{% endif %}</h1>
+  {% if detail %}<p class="text-body-md text-on-surface-variant" dir="auto">{{ detail }}</p>{% endif %}
+  {% if request_id %}<p class="text-body-sm text-on-surface-variant">Reference for support: <code>{{ request_id }}</code></p>{% endif %}
+  <a class="btn btn-secondary" href="/subjects">{{ icon("arrow_back", cls="icon-directional") }}Back to your subjects</a>
+</section>
+{% endblock %}

@@ -1,17 +1,57 @@
 [project]
 name = "lab-exam-portals"
 version = "0.1.0"
-description = "Add your description here"
+description = "Lab Exam System: offline lab exams with a central distributor, per-lab masters and a student portal"
 readme = "README.md"
 authors = [
     { name = "OmarAmir2001", email = "omaramir2001@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "exam-core",
+    "exam-tools",
+    "distributor",
+    "master",
+]
 
-[project.scripts]
-lab-exam-portals = "lab_exam_portals:main"
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+    "httpx>=0.28.1",
+    "pytest-asyncio>=1.4.0",
+]
 
-[build-system]
-requires = ["uv_build>=0.12.5,<0.13.0"]
-build-backend = "uv_build"
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/exam_core", "tools", "apps/distributor", "apps/master"]
+
+[tool.uv.sources]
+exam-core = { workspace = true }
+exam-tools = { workspace = true }
+distributor = { workspace = true }
+master = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/migrations/versions/*.py" = ["E501", "W291"]
+"scripts/**" = ["E501", "S104", "S105", "S311"]  # local demo helpers only
+"tests/**" = ["S101", "S105", "S106", "S311", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::sqlalchemy.exc.SADeprecationWarning"]

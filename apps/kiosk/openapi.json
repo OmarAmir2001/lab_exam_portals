@@ -1,0 +1,1277 @@
+{
+  "components": {
+    "schemas": {
+      "AnswerSaved": {
+        "additionalProperties": false,
+        "properties": {
+          "remaining_ms": {
+            "title": "Remaining Ms",
+            "type": "integer"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "signal": {
+            "enum": [
+              "saved",
+              "stale"
+            ],
+            "title": "Signal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal",
+          "seq",
+          "remaining_ms"
+        ],
+        "title": "AnswerSaved",
+        "type": "object"
+      },
+      "BankWord": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z0-9]{4,32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "BankWord",
+        "type": "object"
+      },
+      "Difficulty": {
+        "enum": [
+          "easy",
+          "medium",
+          "hard"
+        ],
+        "title": "Difficulty",
+        "type": "string"
+      },
+      "McqAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "selected_option_ids": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9]{4,32}$",
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Selected Option Ids",
+            "type": "array"
+          },
+          "type": {
+            "const": "mcq",
+            "default": "mcq",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "McqAnswer",
+        "type": "object"
+      },
+      "McqOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z0-9]{4,32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "McqOption",
+        "type": "object"
+      },
+      "McqQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "chapter": {
+            "maximum": 99.0,
+            "minimum": 1.0,
+            "title": "Chapter",
+            "type": "integer"
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "dir": {
+            "$ref": "#/components/schemas/TextDirection",
+            "default": "auto"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/McqOption"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Options",
+            "type": "array"
+          },
+          "points": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Points",
+            "type": "integer"
+          },
+          "scoring": {
+            "$ref": "#/components/schemas/McqScoring",
+            "default": "all_or_nothing"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/McqSelection",
+            "default": "single"
+          },
+          "subject": {
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "title": "Subject",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "mcq",
+            "default": "mcq",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "subject",
+          "chapter",
+          "difficulty",
+          "text",
+          "points",
+          "options"
+        ],
+        "title": "McqQuestion",
+        "type": "object"
+      },
+      "McqScoring": {
+        "enum": [
+          "all_or_nothing",
+          "per_item"
+        ],
+        "title": "McqScoring",
+        "type": "string"
+      },
+      "McqSelection": {
+        "enum": [
+          "single",
+          "multiple"
+        ],
+        "title": "McqSelection",
+        "type": "string"
+      },
+      "PaperView": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SavedAnswer"
+            },
+            "title": "Answers",
+            "type": "object"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "last_seq": {
+            "title": "Last Seq",
+            "type": "integer"
+          },
+          "questions": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "mcq": "#/components/schemas/McqQuestion",
+                  "true_false": "#/components/schemas/TrueFalseQuestion",
+                  "word_bank": "#/components/schemas/WordBankQuestion"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/McqQuestion"
+                },
+                {
+                  "$ref": "#/components/schemas/TrueFalseQuestion"
+                },
+                {
+                  "$ref": "#/components/schemas/WordBankQuestion"
+                }
+              ]
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "remaining_ms": {
+            "title": "Remaining Ms",
+            "type": "integer"
+          },
+          "server_now": {
+            "title": "Server Now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "questions",
+          "answers",
+          "last_seq",
+          "remaining_ms",
+          "deadline",
+          "server_now"
+        ],
+        "title": "PaperView",
+        "type": "object"
+      },
+      "PortalStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "exam_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Title"
+          },
+          "lab_id": {
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "pc_address": {
+            "title": "Pc Address",
+            "type": "string"
+          },
+          "remaining_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Ms"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "integer"
+          },
+          "server_now": {
+            "title": "Server Now",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "checked_in",
+              "started",
+              "submitted",
+              "locked_by_timeout"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "wave": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wave"
+          },
+          "wave_open": {
+            "default": false,
+            "title": "Wave Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seat",
+          "pc_address",
+          "lab_id",
+          "server_now",
+          "state"
+        ],
+        "title": "PortalStatus",
+        "type": "object"
+      },
+      "SavedAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "discriminator": {
+              "mapping": {
+                "mcq": "#/components/schemas/McqAnswer",
+                "true_false": "#/components/schemas/TrueFalseAnswer",
+                "word_bank": "#/components/schemas/WordBankAnswer"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/McqAnswer"
+              },
+              {
+                "$ref": "#/components/schemas/TrueFalseAnswer"
+              },
+              {
+                "$ref": "#/components/schemas/WordBankAnswer"
+              }
+            ],
+            "title": "Answer"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answer",
+          "seq"
+        ],
+        "title": "SavedAnswer",
+        "type": "object"
+      },
+      "SignalBody": {
+        "additionalProperties": false,
+        "description": "Every refusal: a stable code the kiosk maps to a message.",
+        "properties": {
+          "signal": {
+            "title": "Signal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal"
+        ],
+        "title": "SignalBody",
+        "type": "object"
+      },
+      "TextDirection": {
+        "enum": [
+          "ltr",
+          "rtl",
+          "auto"
+        ],
+        "title": "TextDirection",
+        "type": "string"
+      },
+      "TimeView": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "remaining_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Ms"
+          },
+          "server_now": {
+            "title": "Server Now",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "checked_in",
+              "started",
+              "submitted",
+              "locked_by_timeout"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "server_now"
+        ],
+        "title": "TimeView",
+        "type": "object"
+      },
+      "TrueFalseAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "true_false",
+            "default": "true_false",
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "TrueFalseAnswer",
+        "type": "object"
+      },
+      "TrueFalseQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "chapter": {
+            "maximum": 99.0,
+            "minimum": 1.0,
+            "title": "Chapter",
+            "type": "integer"
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "dir": {
+            "$ref": "#/components/schemas/TextDirection",
+            "default": "auto"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "points": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Points",
+            "type": "integer"
+          },
+          "subject": {
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "title": "Subject",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "true_false",
+            "default": "true_false",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "subject",
+          "chapter",
+          "difficulty",
+          "text",
+          "points"
+        ],
+        "title": "TrueFalseQuestion",
+        "type": "object"
+      },
+      "WordBankAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "blanks": {
+            "additionalProperties": {
+              "pattern": "^[a-z0-9]{4,32}$",
+              "type": "string"
+            },
+            "title": "Blanks",
+            "type": "object"
+          },
+          "type": {
+            "const": "word_bank",
+            "default": "word_bank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "WordBankAnswer",
+        "type": "object"
+      },
+      "WordBankQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_reuse": {
+            "default": false,
+            "title": "Allow Reuse",
+            "type": "boolean"
+          },
+          "bank": {
+            "items": {
+              "$ref": "#/components/schemas/BankWord"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Bank",
+            "type": "array"
+          },
+          "chapter": {
+            "maximum": 99.0,
+            "minimum": 1.0,
+            "title": "Chapter",
+            "type": "integer"
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "dir": {
+            "$ref": "#/components/schemas/TextDirection",
+            "default": "auto"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "points": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Points",
+            "type": "integer"
+          },
+          "scoring": {
+            "$ref": "#/components/schemas/WordBankScoring",
+            "default": "per_blank"
+          },
+          "subject": {
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "title": "Subject",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "word_bank",
+            "default": "word_bank",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "subject",
+          "chapter",
+          "difficulty",
+          "text",
+          "points",
+          "bank"
+        ],
+        "title": "WordBankQuestion",
+        "type": "object"
+      },
+      "WordBankScoring": {
+        "enum": [
+          "per_blank",
+          "all_or_nothing"
+        ],
+        "title": "WordBankScoring",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "Momtahan portal",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/portal/answers/{question_id}": {
+      "put": {
+        "operationId": "save_answer_api_portal_answers__question_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Save Answer",
+        "tags": [
+          "Portal"
+        ]
+      }
+    },
+    "/api/portal/exam": {
+      "get": {
+        "operationId": "paper_api_portal_exam_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Paper",
+        "tags": [
+          "Portal"
+        ]
+      }
+    },
+    "/api/portal/images/{digest}": {
+      "get": {
+        "operationId": "image_api_portal_images__digest__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "digest",
+            "required": true,
+            "schema": {
+              "title": "Digest",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Image",
+        "tags": [
+          "Portal"
+        ]
+      }
+    },
+    "/api/portal/start": {
+      "post": {
+        "operationId": "start_api_portal_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Start",
+        "tags": [
+          "Portal"
+        ]
+      }
+    },
+    "/api/portal/status": {
+      "get": {
+        "operationId": "portal_status_api_portal_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Portal Status",
+        "tags": [
+          "Portal"
+        ]
+      }
+    },
+    "/api/portal/submit": {
+      "post": {
+        "operationId": "submit_api_portal_submit_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Submit",
+        "tags": [
+          "Portal"
+        ]
+      }
+    },
+    "/api/portal/time": {
+      "get": {
+        "operationId": "time_api_portal_time_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Time",
+        "tags": [
+          "Portal"
+        ]
+      }
+    }
+  }
+}

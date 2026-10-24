@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status_badge, alert, csrf, code_badge with context %}
+{% from "_band.html" import band %}
+{% block title %}{{ subject.code }}{% endblock %}
+{% block band %}
+{% call band(subject.title, crumbs=[("Question banks", "/subjects")], badge=code_badge(subject.code)) %}
+  {% if matrix %}<a class="btn btn-secondary" href="/subjects/{{ subject.code }}/bank.xlsx">{{ icon("download") }}Download bank to edit</a>{% endif %}
+  <a class="btn btn-primary" href="/subjects/{{ subject.code }}/recipes/new">{{ icon("add") }}New recipe</a>
+{% endcall %}
+{% endblock %}
+{% block status %}{% if done %}{{ alert("ok", message(done)) }}{% endif %}{% endblock %}
+{% block content %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <div class="flex flex-col gap-lg lg:col-span-8">
+    <section class="card" aria-labelledby="bank-h">
+      <div class="card-header">
+        <h2 id="bank-h" class="section-title flex items-center gap-xs">{{ icon("quiz", cls="text-primary-container") }}Approved question bank</h2>
+        {% if matrix %}<a class="btn btn-link" href="/subjects/{{ subject.code }}/questions">See every question{{ icon("arrow_forward", cls="icon-directional") }}</a>{% endif %}
+      </div>
+      {% if matrix %}
+      <div class="overflow-x-auto">
+        <table class="table">
+          <caption class="sr-only">Approved questions by type and chapter</caption>
+          <thead><tr><th scope="col">Type</th>{% for c in subject.chapters %}<th scope="col" class="num">Ch. {{ c }}</th>{% endfor %}<th scope="col">Difficulty</th><th scope="col" class="num">Total</th></tr></thead>
+          <tbody>
+          {% for row in matrix %}
+            <tr>
+              <td class="font-semibold text-on-surface">{{ type_label(row.type) }}</td>
+              {% for c in subject.chapters %}<td class="num">{{ row.chapters[c] or "·" }}</td>{% endfor %}
+              <td><span class="flex flex-wrap gap-xs">{% for d, n in row.difficulty.items() %}<span class="badge badge-neutral">{{ d }} {{ n }}</span>{% endfor %}</span></td>
+              <td class="num font-semibold">{{ row.total }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-body-md text-on-surface-variant">No approved questions yet. Download a template, fill it in and upload it.</p>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="uploads-h">
+      <div class="card-header"><h2 id="uploads-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent uploads</h2></div>
+      {% if uploads %}
+      <table class="table">
+        <thead><tr><th scope="col">File</th><th scope="col">Uploaded</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+        <tbody>
+        {% for u in uploads %}
+          <tr>
+            <td dir="auto">{{ u.filename }}</td>
+            <td class="font-mono tnum">{{ u.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+            <td>{{ status_badge(u.status.value) }}</td>
+            <td class="text-end"><a class="btn btn-link" href="/subjects/{{ subject.code }}/uploads/{{ u.id }}">{{ "Review" if u.status.value == "pending" else "Report" }}{{ icon("chevron_right", cls="icon-directional") }}</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<p class="text-body-md text-on-surface-variant">Nothing uploaded yet.</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="flex flex-col gap-lg lg:col-span-4">
+    <section class="card" aria-labelledby="tpl-h">
+      <div class="card-header"><h2 id="tpl-h" class="section-title"><span class="badge badge-info me-xs">1</span>Download a template</h2></div>
+      <form method="get" action="/subjects/{{ subject.code }}/template.xlsx" class="flex flex-col gap-sm">
+        <fieldset class="flex flex-col gap-xs">
+          <legend class="label mb-xs">Question types in this bank</legend>
+          {% for t in types %}
+          <label class="check"><input type="checkbox" name="types" value="{{ t.value }}" checked><span>{{ type_label(t.value) }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <button type="submit" class="btn btn-secondary">{{ icon("download") }}Download template (.xlsx)</button>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="up-h">
+      <div class="card-header"><h2 id="up-h" class="section-title"><span class="badge badge-info me-xs">2</span>Upload the filled template</h2></div>
+      <form method="post" action="/subjects/{{ subject.code }}/uploads" enctype="multipart/form-data" class="flex flex-col gap-md">
+        {{ csrf() }}
+        <div class="field">
+          <label class="label" for="workbook">Filled template (.xlsx)</label>
+          <input class="input" id="workbook" name="workbook" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        </div>
+        <div class="field">
+          <label class="label" for="images">Pictures (optional)</label>
+          <input class="input" id="images" name="images" type="file" accept=".zip,application/zip" aria-describedby="images-help">
+          <p id="images-help" class="help">A .zip of PNG, JPG or WebP files named as in the "Image file" column.</p>
+        </div>
+        <button type="submit" class="btn btn-primary" data-busy-label="Uploading and checking…">{{ icon("upload_file") }}Upload and check</button>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="rec-h">
+      <div class="card-header"><h2 id="rec-h" class="section-title flex items-center gap-xs">{{ icon("rule", cls="text-primary-container") }}Exam recipes</h2></div>
+      {% if recipes %}
+      <ul class="flex flex-col divide-y divide-border">
+        {% for r in recipes %}
+        <li class="flex items-center justify-between gap-sm py-xs"><a class="text-body-md text-secondary hover:underline" href="/subjects/{{ subject.code }}/recipes/{{ r.id }}" dir="auto">{{ r.name }}</a>{{ status_badge(r.status.value) }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="text-body-md text-on-surface-variant">No recipes yet. A recipe says how each student's exam is built.</p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

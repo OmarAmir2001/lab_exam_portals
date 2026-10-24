@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, code_badge, alert with context %}
+{% from "_band.html" import band %}
+{% block title %}Bank · {{ subject.code }}{% endblock %}
+{% block band %}{% call band("Questions in the bank", crumbs=[("Question banks", "/subjects"), (subject.code, "/subjects/" ~ subject.code)], subtitle="The current version of every approved question. Edit them by downloading the bank as a template.") %}
+  <a class="btn btn-secondary" href="/subjects/{{ subject.code }}/questions/retired">{{ icon("history") }}Retired questions</a>
+{% endcall %}{% endblock %}
+{% block status %}{% if done %}{{ alert("ok", done) }}{% endif %}{% if error %}{{ alert("danger", error) }}{% endif %}{% endblock %}
+{% block content %}
+{% if questions %}
+<div class="grid gap-md xl:grid-cols-2">
+  {% for row, q in questions %}
+    <div class="flex flex-col">
+    {% with number = loop.index + offset, source = row.id ~ " · version " ~ row.version, edits = None, key = None %}{% include "partials/question.html" %}{% endwith %}
+    {% with uses = usage.get(row.id, []), retired = False %}{% include "_question_actions.html" %}{% endwith %}
+    </div>
+  {% endfor %}
+</div>
+{% if next_after %}<div class="mt-lg flex justify-center"><a class="btn btn-secondary" href="?after={{ next_after }}&offset={{ offset + questions|length }}">Next page{{ icon("arrow_forward", cls="icon-directional") }}</a></div>{% endif %}
+{% else %}
+<section class="card"><p class="text-body-md text-on-surface-variant">No approved questions yet.</p></section>
+{% endif %}
+{% endblock %}

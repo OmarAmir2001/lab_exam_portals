@@ -5,8 +5,36 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
+.ruff_cache/
 
 # Virtual environments
 .venv
 
-notes
+# Team notes, plans and the evolution log (kept locally, never committed)
+notes/
+
+# Secrets and config
+.env
+.env.*
+!.env.example
+*.key
+private.json
+tls.csr
+
+# Local runtime data: CA directories, key folders, registries, generated sample banks
+var/
+
+# Databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Front-end build outputs (rebuilt by `npm run build`; never hand-edited, never committed)
+node_modules/
+apps/*/src/*/web/static/build/
+apps/master/src/master/web/kiosk/
+ui/src/fonts/
+ui/src/icons.svg
+apps/kiosk/src/api/schema.d.ts

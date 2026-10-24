@@ -1,0 +1,125 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, csrf, status_badge, alert with context %}
+{% block title %}{{ exam.title }} · Admin{% endblock %}
+{% block heading %}<span dir="auto">{{ exam.title }}</span> {{ status_badge(exam.status.value) }}{% if impact.archived %} {{ status_badge("archived") }}{% endif %}{% endblock %}
+{% block content %}
+<div class="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
+  <a class="btn btn-link" href="/admin/exams">{{ icon("arrow_back", cls="icon-directional") }}All exams</a>
+  <span class="font-mono">{{ exam.id }}</span>·<span class="badge badge-info">{{ subject.code }}</span>·<span>recipe {{ recipe.name }}</span>·<span>{{ exam.duration_seconds // 60 }} minutes per student</span>·<span class="font-mono tnum">{{ exam.valid_from|local }} → {{ exam.valid_until|local }} {{ timezone_name }}</span>
+</div>
+
+{% if report %}
+<section class="card mb-lg" aria-labelledby="rep-h">
+  <div class="card-header"><h2 id="rep-h" class="section-title flex items-center gap-xs text-ok">{{ icon("task_alt") }}Packages built</h2><span class="help">Publish when the warnings are acceptable.</span></div>
+  <ul class="flex flex-col gap-xs text-body-sm">
+    {% for lab in report.labs %}<li><span class="badge badge-info">{{ lab.lab_id }}</span> {{ lab.questions }} questions in the pool · {{ lab.students }} students in {{ lab.waves }} wave(s){% for w in lab.warnings %}<br><span class="text-warn">{{ icon("warning") }} {{ w.message }}</span>{% endfor %}</li>{% endfor %}
+    {% for w in report.overlap_warnings %}<li class="text-warn">{{ icon("warning") }} {{ w }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if codes %}
+<section class="card mb-lg border-2 border-primary-container" aria-labelledby="codes-h">
+  <div class="card-header"><h2 id="codes-h" class="section-title flex items-center gap-xs">{{ icon("key", cls="text-primary-container") }}Wave codes</h2><span class="badge badge-warn">{{ icon("history") }}This view was logged</span></div>
+  <p class="mb-sm text-body-sm">Give each proctor only their own lab's code, just before that wave. Do not send codes in advance.</p>
+  <table class="table"><thead><tr><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col">Code</th></tr></thead>
+    <tbody>{% for lab, wave, code in codes %}<tr><td class="font-mono">{{ lab }}</td><td class="num">{{ wave }}</td><td><code class="text-body-lg font-bold tracking-wider">{{ code }}</code></td></tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}
+
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card lg:col-span-8" aria-labelledby="labs-h">
+    <div class="card-header"><h2 id="labs-h" class="section-title flex items-center gap-xs">{{ icon("lab_profile", cls="text-primary-container") }}Labs</h2></div>
+    <ul class="flex flex-col gap-sm">
+      {% for l in labs %}
+      <li class="panel-low flex flex-col gap-sm">
+        <div class="flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm"><span class="badge badge-info">{{ l.lab_id }}</span>
+            <span class="text-body-sm"><span class="tnum">{{ l.students }}</span> students · <span class="tnum">{{ l.waves }}</span> wave(s)</span>
+            {% if not l.enrolled %}<span class="badge badge-warn">{{ icon("warning") }}not enrolled</span>{% endif %}</div>
+          {% if l.package %}{{ status_badge(l.package.status.value) }}<span class="font-mono text-label-sm text-on-surface-variant">package {{ l.package.id[:8] }} · {{ (l.package.size / 1024)|round(1) }} KB</span>{% else %}<span class="badge badge-neutral">no package yet</span>{% endif %}
+        </div>
+        {% if exam.status.value != "published" %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/roster" enctype="multipart/form-data" class="flex flex-wrap items-end gap-sm">{{ csrf() }}<input type="hidden" name="lab_id" value="{{ l.lab_id }}">
+          <div class="field min-w-64 flex-1"><label class="label" for="r-{{ l.lab_id }}">{{ "Replace" if l.students else "Import" }} roster (.xlsx: student_id, name, wave)</label><input class="input" id="r-{{ l.lab_id }}" name="roster" type="file" accept=".xlsx" required></div>
+          <button class="btn btn-secondary" type="submit" data-busy-label="Importing…">{{ icon("upload_file") }}Import</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="help mt-sm">Without a wave column, students are put into waves by student ID, filling each lab's seats. Importing again keeps codes already handed out.</p>
+  </section>
+
+  <aside class="flex flex-col gap-md lg:col-span-4">
+    <section class="card flex flex-col gap-sm" aria-labelledby="steps-h">
+      <h2 id="steps-h" class="section-title">Build and publish</h2>
+      {% if exam.status.value != "published" %}
+      <form method="post" action="/admin/exams/{{ exam.id }}/build">{{ csrf() }}<button class="btn btn-primary w-full" type="submit" data-busy-label="Building sealed packages… (a few seconds per wave)">{{ icon("lab_profile") }}{{ "Rebuild" if exam.status.value == "built" else "Build" }} packages</button></form>
+      {% endif %}
+      {% if exam.status.value == "built" %}
+      <form method="post" action="/admin/exams/{{ exam.id }}/publish">{{ csrf() }}<button class="btn btn-primary w-full" type="submit">{{ icon("publish") }}Publish to the labs</button></form>
+      {% endif %}
+      {% if exam.status.value == "published" %}{{ alert("ok", "Published: each lab master downloads its package on its next sync.") }}{% endif %}
+      <p class="help">Each lab gets its own sealed package and question pool. Wave codes are not in the packages.</p>
+      <form method="post" action="/admin/exams/{{ exam.id }}/wave-codes" class="border-t border-border pt-sm">{{ csrf() }}<button class="btn btn-secondary w-full" type="submit">{{ icon("key") }}Show wave codes (logged)</button></form>
+    </section>
+    <section class="card" aria-labelledby="res-h">
+      <h2 id="res-h" class="section-title mb-sm">Results received</h2>
+      {% if results %}<ul class="flex flex-col gap-xs text-body-sm">{% for r in results %}{% set n = r.payload.counts %}<li class="flex items-center justify-between gap-xs"><span><span class="font-mono">{{ r.lab_id }}</span> · wave {{ r.wave }}</span><span class="badge badge-ok">{{ n.submitted }} submitted · {{ n.locked_by_timeout }} locked / {{ n.roster }}</span></li>{% endfor %}</ul>
+      {% else %}<p class="text-body-sm text-on-surface-variant">None yet.</p>{% endif %}
+      <a class="btn btn-secondary btn-sm mt-sm" href="/results/{{ exam.id }}">{{ icon("rule") }}Marks, roster check and CSV</a>
+    </section>
+    <section class="card flex flex-col gap-sm" aria-labelledby="life-h">
+      <h2 id="life-h" class="section-title">Remove or archive</h2>
+      <p class="text-body-sm text-on-surface-variant">{{ impact.labs }} lab{{ "s" if impact.labs != 1 }} · {{ impact.waves }} wave{{ "s" if impact.waves != 1 }} · {{ impact.students }} student{{ "s" if impact.students != 1 }} · {{ impact.packages }} package{{ "s" if impact.packages != 1 }} · {{ impact.results }} results file{{ "s" if impact.results != 1 }}</p>
+      {% if impact.archived %}
+        {{ alert("info", "Archived: hidden from the lists and read-only. Marks, CSV and disputes still work.", "history") }}
+        <form method="post" action="/admin/exams/{{ exam.id }}/unarchive">{{ csrf() }}<button type="submit" class="btn btn-secondary w-full">{{ icon("history") }}Restore from the archive</button></form>
+        <div class="flex flex-col gap-xs border-t border-border pt-sm">
+          <h3 class="eyebrow">Permanent removal</h3>
+          {% if kept_until is none %}
+          <p class="text-body-sm text-on-surface-variant">Results are kept forever: no retention period is set (<a class="btn-link" href="/admin/settings">Settings</a>).</p>
+          {% elif now_utc < kept_until %}
+          <p class="text-body-sm text-on-surface-variant">Results are kept until <span class="font-mono">{{ kept_until|local("%Y-%m-%d") }}</span> ({{ retention.days }} days after the exam ended).</p>
+          {% else %}
+          <form method="post" action="/admin/exams/{{ exam.id }}/purge" class="flex flex-col gap-xs">
+            {{ csrf() }}
+            <p class="text-body-sm">The retention period ({{ retention.days }} days) has passed. <a class="btn-link" href="/results/{{ exam.id }}/results.csv">Download the CSV</a> first if you need a copy.</p>
+            <label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>I understand this permanently removes the exam, {{ impact.students }} students' records and {{ impact.results }} results file{{ "s" if impact.results != 1 }}. It can't be undone; database backups keep a copy until they age out.</label>
+            <div class="field"><label class="label" for="typed-id">Type the exam ID to confirm: <span class="font-mono">{{ exam.id }}</span></label><input class="input input-mono" id="typed-id" name="typed_id" required maxlength="64" autocomplete="off"></div>
+            <button type="submit" class="btn btn-danger w-full">{{ icon("close") }}Permanently remove</button>
+          </form>
+          {% endif %}
+        </div>
+      {% else %}
+        {% if impact.can_delete %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/delete" class="flex flex-col gap-xs border-t border-border pt-sm">
+          {{ csrf() }}
+          <p class="text-body-sm">Never published, so no lab has it: it can be deleted with everything it owns.</p>
+          <label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>I understand this permanently removes the exam, {{ impact.students }} student{{ "s" if impact.students != 1 }} on its rosters, its wave codes and {{ impact.packages }} package{{ "s" if impact.packages != 1 }}.</label>
+          <button type="submit" class="btn btn-danger w-full">{{ icon("close") }}Delete exam</button>
+        </form>
+        {% else %}
+        <p class="text-body-sm text-on-surface-variant">{{ icon("lock") }} It was published, so lab masters may hold it: it can't be deleted.</p>
+        {% endif %}
+        {% if impact.can_cancel %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/cancel" class="flex flex-col gap-xs border-t border-border pt-sm">
+          {{ csrf() }}
+          <p class="text-body-sm">No results yet: cancel it so lab masters stop downloading it. Results that still arrive are kept.</p>
+          <label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>I understand the exam can't be published again (create a new one instead).</label>
+          <button type="submit" class="btn btn-danger w-full">{{ icon("stop_circle") }}Cancel exam</button>
+        </form>
+        {% endif %}
+        {% if impact.can_archive %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/archive" class="flex flex-col gap-xs border-t border-border pt-sm">
+          {{ csrf() }}
+          <p class="text-body-sm">Archive it when it's finished: hidden from the lists, read-only, results kept.</p>
+          <button type="submit" class="btn btn-secondary w-full">{{ icon("history") }}Archive exam</button>
+        </form>
+        {% endif %}
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

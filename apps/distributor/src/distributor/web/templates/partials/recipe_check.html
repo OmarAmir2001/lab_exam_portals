@@ -1,0 +1,27 @@
+{% from "_ui.html" import icon, alert with context %}
+{% if invalid %}
+{{ alert("danger", "Fix the rules first: each rule needs a type and a count from 1 to 50.") }}
+{% elif check %}
+<div class="card flex flex-col gap-md">
+  <div class="-mx-md -mt-md flex items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm"><h2 class="section-title flex items-center gap-xs">{{ icon("database", cls="text-primary-container") }}Check against the current bank</h2></div>
+  <table class="table">
+    <thead><tr><th scope="col">Rule</th><th scope="col" class="num">Matching</th><th scope="col" class="num">Pool wanted</th></tr></thead>
+    <tbody>
+    {% for rule in recipe.rules %}
+      {% set have, want = check.available[loop.index0], check.targets[loop.index0] %}
+      <tr><td>{{ rule.describe() }}</td><td class="num {{ 'text-danger font-semibold' if have < rule.count else ('text-warn font-semibold' if have < want else '') }}">{{ have }}</td><td class="num">{{ want }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="text-body-sm">One student's exam has <strong class="tnum">{{ recipe.total_questions }}</strong> question(s).</p>
+  {% if check.errors %}
+    {{ alert("danger", "Not enough questions to build even one exam:") }}
+    <ul class="ms-md list-disc text-body-sm">{% for i in check.errors %}<li>{{ i.message }}</li>{% endfor %}</ul>
+  {% elif check.warnings %}
+    {{ alert("warn", "It works, but the bank is thin:") }}
+    <ul class="ms-md list-disc text-body-sm">{% for i in check.warnings %}<li>{{ i.message }}</li>{% endfor %}</ul>
+  {% else %}
+    {{ alert("ok", "The bank can fill this recipe with a full pool for every lab.") }}
+  {% endif %}
+</div>
+{% endif %}

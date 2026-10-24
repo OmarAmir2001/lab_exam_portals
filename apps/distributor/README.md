@@ -1,0 +1,132 @@
+# Distributor
+
+The central server. Doctors manage question banks and recipes on its web pages. The exam
+coordinator uses the `distributor-admin` CLI to manage accounts, subjects, labs, exams, rosters,
+builds, publishing and wave codes. Lab masters pull sealed packages from its separate,
+mutual-TLS-only sync API.
+
+| Process | Listens on | Who reaches it |
+|---|---|---|
+| `distributor-web` | `DISTRIBUTOR_WEB_HOST:PORT` (default 127.0.0.1:8000) | Doctors, on the institute network only (`WEB_ALLOWED_NETWORKS`) |
+| `distributor-sync` | `DISTRIBUTOR_SYNC_HOST:PORT` (default 0.0.0.0:8443) | Lab masters only: TLS client certificate from our CA, plus a request signed with the lab's enrolled key |
+
+Both use the same PostgreSQL database. Run each as its own process.
+
+## Configure
+
+Copy `.env.example` to `.env` (never committed) and fill it in. Every setting is listed there,
+and a test checks that the list stays complete.
+
+## Run (development)
+
+```bash
+docker compose -f docker/compose.test.yml up -d --wait        # throwaway PostgreSQL on :55432
+export DISTRIBUTOR_DATABASE_URL=postgresql+asyncpg://exam:exam-test-only@127.0.0.1:55432/exam_test
+export DISTRIBUTOR_SESSION_COOKIE_SECURE=false                 # plain http on localhost only
+(cd apps/distributor && uv run alembic upgrade head)
+
+uv run distributor-admin create-user --username dr.amal --name "Dr Amal"   # prompts for a password
+uv run distributor-admin create-subject --code CS101 --title "Introduction to Programming" --chapters 1,2,3,4
+uv run distributor-admin assign-subject --code CS101 --username dr.amal
+uv run distributor-web                                         # http://127.0.0.1:8000
+```
+
+## The doctor's flow (web)
+
+1. Sign in, then open a subject.
+2. Tick the question types and download the template.
+3. Fill it in offline and upload it, with an optional zip of pictures.
+4. Read the report: every problem as sheet / row / column. Download the rows to fix, if any.
+5. Check the preview, which shows questions as students will see them (the answer key line is shown only to the doctor).
+6. Approve. The valid rows join the bank. An edited exported bank creates new versions only for rows that changed.
+7. Make a recipe, check it against the bank (thin-bank warnings), and approve it.
+
+## Results (web: **Results** in the top bar)
+
+Doctors see the exams of their own subjects; the coordinator sees every exam (also from the
+admin console). For each exam:
+
+- **Roster check:** every lab and wave against the roster sent with its package. A wave with no
+  results is "not received yet", then "missing" once the exam window has closed. Students missing
+  from a results file, students not on the roster, and desk additions are listed.
+- **Marks:** computed on each view from the stored results and the exact question versions the
+  students saw (versions never change, so marks are reproducible). Grading uses option and word IDs,
+  so the shuffled order can't change a mark; word-bank questions score per blank unless set to
+  all-or-nothing. Absent and never-started students have no score.
+- **Dispute view** (click a student): each question in the order they saw it, options and words in
+  their shuffled order, their answer, the key and the mark.
+- **CSV:** UTF-8 with a BOM for Excel; cells that a spreadsheet would run as formulas are
+  neutralised; every export is audited.
+
+## Removing things (what the database allows)
+
+- `package_questions` links every package to the exact question versions in its pool, with a
+  RESTRICT foreign key: a version that went into a package can't be deleted, only **retired**
+  (no current version; hidden from the bank, recipe checks and new packages). Questions never used
+  can be deleted (every version).
+- `results_files.package_id` is a RESTRICT foreign key: an exam with results can't be deleted.
+- Exams: **delete** only if never published (`exams.published_at` is set on first publish and
+  never cleared); **cancel** a published exam with no results (its packages stop being listed;
+  results that still arrive are accepted); **archive** a published exam (hidden, read-only).
+  Rosters, builds and publishing are frozen once an exam is cancelled, archived or has results.
+
+## Results retention (Admin console → Settings)
+
+The coordinator sets how long results are kept after an exam's window ends (stored in
+`system_settings`; empty = forever, the default). Only **archived** exams past the period can be
+purged: by hand from the exam page (password, ticked box, exam ID typed), or automatically if the
+coordinator turns that on (off by default). distributor-web checks every
+`DISTRIBUTOR_RETENTION_CHECK_MINUTES` under a Postgres advisory lock, so several processes never
+purge at once. A purge deletes the exam, rosters, waves, wave codes, packages and results; one
+audit line keeps the exam ID, title, counts and actor (no student data). **Backups:** keep them no
+longer than the retention period, or the data outlives it there.
+
+## Password re-check (web console)
+
+Showing wave codes, publishing, enrolling or revoking a lab, resetting a password, turning an
+account on or off and changing subject owners require the coordinator to have re-entered their
+password within `DISTRIBUTOR_PASSWORD_CONFIRM_MINUTES` (default 5). Failures share the sign-in
+lockout; reaching the limit ends the session. Confirmations and failures are audited. The CLI is
+not affected (it runs on the server, by someone with shell access).
+
+## The coordinator's flow (CLI)
+
+```bash
+distributor-admin add-lab --id lab-2305 --name "Lab 2305" --seats 48
+distributor-admin enroll-lab --bundle public.json --signing-fingerprint ... --encryption-fingerprint ...
+distributor-admin create-exam --id cs101-mid --subject CS101 --recipe Midterm --title "CS101 Midterm" \
+    --minutes 15 --from 2026-11-01T08:00+02:00 --until 2026-11-01T16:00+02:00 --labs lab-2305,lab-2306
+distributor-admin import-roster --exam cs101-mid --lab lab-2305 --file roster.xlsx   # student_id, name, wave
+distributor-admin build-packages --exam cs101-mid     # one sealed package per lab, different pools
+distributor-admin publish --exam cs101-mid            # masters pick them up on their next sync
+distributor-admin wave-codes --exam cs101-mid         # logged; give each proctor only their code
+```
+
+If a roster has no `wave` column, students are put into waves by student ID, filling the lab's seats.
+Importing a roster again keeps the wave codes already handed out.
+
+## The sync API (for lab masters)
+
+- `GET /api/v1/sync/packages`: this lab's published, unexpired packages.
+- `GET /api/v1/sync/packages/{package_id}`: the sealed file. Another lab's package returns 404.
+- `POST /api/v1/sync/results`: a wave's sealed results, answered with a signed receipt. A retry
+  of the same file gets the same receipt; a different file for a wave already received, or results
+  for a package or wave never issued to that lab, are refused.
+
+Every request needs a valid client certificate and an `X-Lab-Signature` header. Nonces are
+single-use and requests are rate-limited per lab. **The CRL is read at startup:** after revoking
+a certificate, copy the new `crl.pem` and restart `distributor-sync`.
+
+## Test
+
+```bash
+scripts/check.sh        # starts the test PostgreSQL if Docker is available
+```
+
+Tests run against real PostgreSQL. Without it, the distributor tests are skipped, never hung.
+
+## Deploy offline
+
+- Build wheels on a machine with internet (`uv build`, or `uv export` plus `pip download`) and copy them over. Nothing is fetched at runtime: htmx is vendored (`web/static/vendor`, integrity-checked on download) and no page loads anything from a CDN.
+- Run `alembic upgrade head` once per release, before starting the processes.
+- Put `distributor-web` behind the institute network only. Expose only `distributor-sync`'s port.

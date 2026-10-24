@@ -1,0 +1,39 @@
+{# Momtahan UI macros: the repeated pieces of the Stitch design, with complete class names. #}
+
+{% macro icon(name, label=None, cls="") -%}
+<svg class="icon {{ cls }}" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true" focusable="false"{% endif %}><use href="/static/build/icons.svg#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% set STATUS = {
+  "pending": ("badge-warn", "schedule", "Pending review"),
+  "approved": ("badge-ok", "check_circle", "Approved"),
+  "discarded": ("badge-neutral", "close", "Discarded"),
+  "draft": ("badge-neutral", "edit_note", "Draft"),
+  "built": ("badge-info", "lab_profile", "Built"),
+  "published": ("badge-ok", "publish", "Published"),
+  "superseded": ("badge-neutral", "history", "Superseded"),
+  "cancelled": ("badge-danger", "stop_circle", "Cancelled"),
+  "archived": ("badge-neutral", "history", "Archived"),
+} %}
+
+{% macro status_badge(value) -%}
+{%- set s = STATUS.get(value, ("badge-neutral", "info", value)) -%}
+<span class="badge {{ s[0] }}">{{ icon(s[1]) }}{{ s[2] }}</span>
+{%- endmacro %}
+
+{% macro alert(kind, text, icon_name=None) -%}
+{%- set icons = {"ok": "check_circle", "warn": "warning", "danger": "error", "info": "info"} -%}
+<p class="alert alert-{{ kind }}" {% if kind == "danger" %}role="alert"{% endif %}>{{ icon(icon_name or icons[kind], cls="mt-0.5") }}<span>{{ text }}</span></p>
+{%- endmacro %}
+
+{% macro metric(value, label, kind="neutral", icon_name="info") -%}
+{%- set tone = {"ok": "text-ok", "warn": "text-warn", "danger": "text-danger", "neutral": "text-primary-container"}[kind] -%}
+<div class="card flex items-center gap-md">
+  <span class="flex size-10 items-center justify-center rounded-sm bg-surface-low {{ tone }}">{{ icon(icon_name, cls="size-6") }}</span>
+  <div class="flex flex-col"><span class="font-headline text-headline-lg tnum {{ tone }}">{{ value }}</span><span class="eyebrow">{{ label }}</span></div>
+</div>
+{%- endmacro %}
+
+{% macro code_badge(text, kind="info") -%}<span class="badge badge-{{ kind }}">{{ text }}</span>{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">{%- endmacro %}

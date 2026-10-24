@@ -1,0 +1,42 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, csrf with context %}
+{% block title %}Subjects · Admin{% endblock %}
+{% block heading %}Subjects{% endblock %}
+{% block content %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card lg:col-span-8" aria-labelledby="list-h">
+    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("menu_book", cls="text-primary-container") }}Subjects and who manages them</h2></div>
+    {% if subjects %}
+    <ul class="flex flex-col gap-sm">
+      {% for s, owners, questions in subjects %}
+      <li class="panel-low flex flex-col gap-sm">
+        <div class="flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm"><span class="badge badge-info">{{ s.code }}</span><span class="font-semibold" dir="auto">{{ s.title }}</span></div>
+          <span class="text-body-sm text-on-surface-variant">Chapters {{ s.chapters|join(", ") }} · <span class="tnum">{{ questions }}</span> approved questions</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-xs">
+          {% for o in owners %}
+          <form method="post" action="/admin/subjects/{{ s.code }}/owners" class="inline-flex">{{ csrf() }}<input type="hidden" name="username" value="{{ o.username }}"><input type="hidden" name="action" value="remove">
+            <button type="submit" class="badge badge-neutral cursor-pointer hover:bg-danger-bg hover:text-danger" title="Remove {{ o.display_name }} from {{ s.code }}"><span dir="auto">{{ o.display_name }}</span>{{ icon("close") }}</button></form>
+          {% else %}<span class="text-body-sm text-warn">{{ "No doctor yet" }}</span>{% endfor %}
+          <form method="post" action="/admin/subjects/{{ s.code }}/owners" class="ms-auto flex items-center gap-xs">{{ csrf() }}<input type="hidden" name="action" value="add">
+            <label class="sr-only" for="own-{{ s.code }}">Add a doctor to {{ s.code }}</label>
+            <select class="input h-8 text-body-sm" id="own-{{ s.code }}" name="username" required><option value="">Add a doctor…</option>{% for d in doctors if d not in owners %}<option value="{{ d.username }}">{{ d.display_name }}</option>{% endfor %}</select>
+            <button type="submit" class="btn btn-secondary btn-sm">{{ icon("add") }}Add</button></form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-body-md text-on-surface-variant">No subjects yet. Create the first one.</p>{% endif %}
+  </section>
+  <section class="card lg:col-span-4" aria-labelledby="new-h">
+    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("add", cls="text-primary-container") }}New subject</h2></div>
+    <form method="post" action="/admin/subjects" class="flex flex-col gap-md">{{ csrf() }}
+      <div class="field"><label class="label" for="code">Code</label><input class="input input-mono" id="code" name="code" required maxlength="32" value="{{ form.code if form else '' }}" placeholder="CS101"></div>
+      <div class="field"><label class="label" for="title">Title</label><input class="input" id="title" name="title" required maxlength="200" dir="auto" value="{{ form.title if form else '' }}"></div>
+      <div class="field"><label class="label" for="chapters">Chapters</label><input class="input" id="chapters" name="chapters" required maxlength="200" value="{{ form.chapters if form else '' }}" placeholder="1-6" aria-describedby="ch-help"><p id="ch-help" class="help">Numbers and ranges, e.g. 1-4 or 1-3, 5</p></div>
+      <button class="btn btn-primary" type="submit">{{ icon("add") }}Create subject</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

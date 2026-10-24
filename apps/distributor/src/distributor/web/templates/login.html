@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, alert with context %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="mx-auto grid max-w-4xl overflow-hidden rounded-lg border border-border bg-surface-lowest shadow-raised md:grid-cols-2">
+  <section class="flex flex-col justify-between gap-xl bg-primary-container p-xl text-on-primary" aria-label="About Momtahan">
+    <div class="flex items-center gap-md">
+      <span class="flex size-12 items-center justify-center rounded-lg bg-on-primary/10">{{ icon("shield", cls="size-7") }}</span>
+      <div class="flex flex-col"><span class="font-headline text-headline-lg">Momtahan</span><span lang="ar" class="font-label text-label-lg text-on-primary-container">ممتحن</span></div>
+    </div>
+    <div class="flex flex-col gap-sm">
+      <p class="font-headline text-headline-md">Question banks and exam recipes</p>
+      <p class="text-body-md text-on-primary-container">Prepare question banks from the Excel template, preview every question as students will see it, and approve the recipes each lab's exam is built from.</p>
+    </div>
+    <ul class="flex flex-col gap-xs font-label text-label-md text-on-primary-container">
+      <li class="flex items-center gap-xs">{{ icon("lock") }}Answer keys never leave this server</li>
+      <li class="flex items-center gap-xs">{{ icon("verified") }}Every change is versioned and audited</li>
+    </ul>
+  </section>
+  <section class="flex flex-col gap-lg p-xl" aria-labelledby="signin-h">
+    <div class="flex flex-col gap-xs">
+      <h1 id="signin-h" class="page-title">Sign in</h1>
+      <p class="text-body-sm text-on-surface-variant">Use the account the exam coordinator gave you.</p>
+    </div>
+    {% if signal %}{{ alert("danger", message(signal)) }}{% endif %}
+    <form method="post" action="/login" class="flex flex-col gap-md">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field">
+        <label class="label" for="username">Username</label>
+        <input class="input" id="username" name="username" autocomplete="username" required maxlength="64" value="{{ username or '' }}" autofocus>
+      </div>
+      <div class="field">
+        <label class="label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+      </div>
+      <button type="submit" class="btn btn-primary w-full" data-busy-label="Signing in…">{{ icon("lock_open") }}Sign in</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

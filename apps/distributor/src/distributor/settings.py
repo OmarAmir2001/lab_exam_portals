@@ -1,0 +1,117 @@
+"""Distributor settings: one typed object, validated at startup. `.env.example` lists them all."""
+
+import ipaddress
+from functools import lru_cache
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from exam_core.limits import ImportLimits
+from exam_core.wavecode import KdfParams
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+_ENV = SettingsConfigDict(env_file=".env", env_prefix="DISTRIBUTOR_", extra="ignore")
+
+
+class DatabaseSettings(BaseSettings):
+    """The subset migrations need; the apps use the full `Settings`."""
+
+    DATABASE_URL: SecretStr  # postgresql+asyncpg://user:pass@host:5432/db — no default
+    DB_POOL_SIZE: int = Field(10, gt=0)
+    DB_MAX_OVERFLOW: int = Field(5, ge=0)
+    DB_STATEMENT_TIMEOUT_MS: int = Field(30_000, gt=0)
+
+    model_config = _ENV
+
+
+class Settings(DatabaseSettings):
+    APP_NAME: str = "Lab Exam Distributor"
+    APP_VERSION: str = "0.1.0"
+    DEBUG: bool = False
+
+    # --- doctors' web pages ---------------------------------------------------------------
+    WEB_HOST: str = "127.0.0.1"
+    WEB_PORT: int = Field(8000, gt=0, lt=65536)
+    WEB_ALLOWED_NETWORKS: list[IPNetwork] = Field(
+        default_factory=lambda: [
+            ipaddress.ip_network(n)
+            for n in ("127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        ]
+    )
+    TIMEZONE: str = "Africa/Cairo"  # how the institute reads and types exam times
+    SESSION_COOKIE_NAME: str = "exam_session"
+    SESSION_COOKIE_SECURE: bool = True
+    SESSION_TTL_MINUTES: int = Field(480, gt=0)
+    LOGIN_MAX_FAILURES: int = Field(5, gt=0)
+    PASSWORD_CONFIRM_MINUTES: int = Field(5, ge=1, le=60)  # re-check window, sensitive actions
+    # How often distributor-web checks for results due for removal. It only removes anything if
+    # the coordinator switched automatic removal on (Admin console -> Settings); off by default.
+    RETENTION_CHECK_MINUTES: int = Field(60, ge=5, le=1440)
+    LOGIN_FAILURE_WINDOW_MINUTES: int = Field(15, gt=0)
+    ARGON2_TIME_COST: int = Field(3, ge=1)
+    ARGON2_MEMORY_COST_KIB: int = Field(65536, ge=8192)
+    ARGON2_PARALLELISM: int = Field(1, ge=1)
+
+    # --- question bank imports ------------------------------------------------------------
+    IMPORT_XLSX_MAX_BYTES: int = Field(5 * 1024 * 1024, gt=0)
+    IMPORT_ZIP_MAX_BYTES: int = Field(50 * 1024 * 1024, gt=0)
+    IMPORT_MAX_ROWS_PER_SHEET: int = Field(1000, gt=0)
+
+    # --- packages -------------------------------------------------------------------------
+    POOL_FACTOR: float = Field(2.5, ge=1.0, le=10.0)
+    WAVE_KDF_OPSLIMIT: int = Field(KdfParams.moderate().opslimit, ge=1)
+    WAVE_KDF_MEMLIMIT: int = Field(KdfParams.moderate().memlimit, ge=8192)
+    # private.json from `exam-tools keygen --role distributor`; needed to build packages
+    DISTRIBUTOR_KEYS_PATH: Path | None = None
+
+    # --- master sync API (mutual TLS) -----------------------------------------------------
+    SYNC_HOST: str = "0.0.0.0"  # noqa: S104 - the one internet-facing listener, mTLS only
+    SYNC_PORT: int = Field(8443, gt=0, lt=65536)
+    SYNC_TLS_CERT: Path | None = None
+    SYNC_TLS_KEY: Path | None = None
+    SYNC_TLS_CA: Path | None = None
+    SYNC_TLS_CRL: Path | None = None
+    SYNC_MAX_CLOCK_SKEW_SECONDS: int = Field(300, gt=0)
+    SYNC_RATE_LIMIT_PER_MINUTE: int = Field(60, gt=0)
+    RESULTS_MAX_BYTES: int = Field(20 * 1024 * 1024, gt=0)
+
+    model_config = _ENV
+
+    @field_validator(
+        "DISTRIBUTOR_KEYS_PATH", "SYNC_TLS_CERT", "SYNC_TLS_KEY", "SYNC_TLS_CA", "SYNC_TLS_CRL"
+    )
+    @classmethod
+    def _absolute(cls, value: Path | None) -> Path | None:
+        if value is not None and not value.is_absolute():
+            raise ValueError("must be an absolute path")
+        return value
+
+    @field_validator("TIMEZONE")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        ZoneInfo(value)  # raises for an unknown zone: fail at startup
+        return value
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.TIMEZONE)
+
+    @property
+    def import_limits(self) -> ImportLimits:
+        return ImportLimits(
+            xlsx_max_bytes=self.IMPORT_XLSX_MAX_BYTES,
+            images_zip_max_bytes=self.IMPORT_ZIP_MAX_BYTES,
+            max_rows_per_sheet=self.IMPORT_MAX_ROWS_PER_SHEET,
+        )
+
+    @property
+    def wave_kdf(self) -> KdfParams:
+        return KdfParams(opslimit=self.WAVE_KDF_OPSLIMIT, memlimit=self.WAVE_KDF_MEMLIMIT)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # required fields come from the environment

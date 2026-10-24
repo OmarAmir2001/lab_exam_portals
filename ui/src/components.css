@@ -1,0 +1,340 @@
+/*
+ * Momtahan components shared by the server-rendered pages (Jinja) and the student kiosk
+ * (React). Each class maps to a component in the Stitch design; markup that repeats lives in
+ * Jinja macros / React components, these classes only carry the look. Logical properties only
+ * (start/end), so every screen works right-to-left.
+ */
+
+/* Numbers that must not jump (timers, IDs, counts): tabular figures, slashed zero. */
+@utility tnum {
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+@layer base {
+  html {
+    @apply bg-surface font-body text-body-md text-on-surface antialiased;
+    font-feature-settings: "cv11";
+  }
+  body {
+    @apply min-h-dvh;
+  }
+  [dir="rtl"],
+  :lang(ar) {
+    line-height: 1.8;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  ::selection {
+    @apply bg-primary-fixed text-on-primary-fixed;
+  }
+  code,
+  kbd,
+  samp {
+    @apply font-mono text-code;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  /* ---- icons (local SVG sprite) ---- */
+  .icon {
+    @apply inline-block size-[1.125em] shrink-0 fill-current align-[-0.2em];
+  }
+  [dir="rtl"] .icon-directional {
+    transform: scaleX(-1);
+  }
+
+  /* ---- buttons: 40px tall, 4px radius ---- */
+  .btn {
+    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-xs rounded-sm px-md font-label text-label-lg whitespace-nowrap transition-colors select-none;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    @apply cursor-not-allowed opacity-60;
+  }
+  .btn-sm {
+    @apply h-8 px-sm text-label-md;
+  }
+  .btn-primary {
+    @apply bg-primary-container text-on-primary hover:bg-primary-hover;
+  }
+  .btn-secondary {
+    @apply border border-border bg-surface-lowest text-ink hover:bg-surface-low;
+  }
+  .btn-quiet {
+    @apply bg-surface-container text-on-surface hover:bg-surface-high;
+  }
+  .btn-danger {
+    @apply bg-danger text-white hover:bg-danger-strong;
+  }
+  .btn-link {
+    @apply h-auto px-0 text-secondary underline-offset-2 hover:underline;
+  }
+
+  /* ---- panels ---- */
+  .card {
+    @apply rounded-lg border border-border bg-surface-lowest p-md shadow-panel;
+  }
+  .card-header {
+    @apply -mx-md -mt-md mb-md flex flex-wrap items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm;
+  }
+  .panel-low {
+    @apply rounded-lg bg-surface-low p-md;
+  }
+  .section-title {
+    @apply font-headline text-headline-sm text-on-surface;
+  }
+  .eyebrow {
+    @apply font-label text-label-sm text-on-surface-variant uppercase;
+  }
+  .page-title {
+    @apply font-headline text-headline-lg text-on-surface;
+  }
+
+  /* ---- badges (rectangular) and live-status pills (round, with a dot) ---- */
+  .badge {
+    @apply inline-flex items-center gap-xs rounded-sm px-xs py-0.5 font-mono text-label-sm whitespace-nowrap;
+  }
+  .badge-neutral {
+    @apply bg-surface-high text-on-surface-variant;
+  }
+  .badge-info {
+    @apply bg-primary-fixed text-on-primary-fixed;
+  }
+  .badge-ok {
+    @apply border border-ok-border bg-ok-bg text-ok-strong;
+  }
+  .badge-warn {
+    @apply border border-warn-border bg-warn-bg text-warn;
+  }
+  .badge-danger {
+    @apply border border-danger-border bg-danger-bg text-danger;
+  }
+  .pill {
+    @apply inline-flex items-center gap-xs rounded-full border px-md py-xs font-mono text-label-sm font-medium whitespace-nowrap;
+  }
+  .pill::before {
+    @apply size-2 shrink-0 rounded-full bg-current content-[''];
+  }
+  .pill-ok {
+    @apply border-ok-border bg-ok-bg text-ok-strong;
+  }
+  .pill-warn {
+    @apply border-warn-border bg-warn-bg text-warn;
+  }
+  .pill-danger {
+    @apply border-danger-border bg-danger-bg text-danger;
+  }
+  .pill-neutral {
+    @apply border-border bg-surface-lowest text-ink-muted;
+  }
+
+  /* ---- alerts ---- */
+  .alert {
+    @apply flex items-start gap-sm rounded-sm border px-md py-sm text-body-sm;
+  }
+  .alert-ok {
+    @apply border-ok-border bg-ok-bg text-ok-strong;
+  }
+  .alert-warn {
+    @apply border-warn-border bg-warn-bg text-warn;
+  }
+  .alert-danger {
+    @apply border-danger-border bg-danger-bg text-danger;
+  }
+  .alert-info {
+    @apply border-primary-fixed bg-surface-low text-on-primary-fixed;
+  }
+
+  /* ---- forms ---- */
+  .field {
+    @apply flex flex-col gap-xs;
+  }
+  .label {
+    @apply font-label text-label-lg text-on-surface;
+  }
+  .help {
+    @apply text-body-sm text-ink-subtle;
+  }
+  .input {
+    @apply h-10 w-full rounded-sm border border-border-strong bg-surface-lowest px-sm text-body-md text-ink placeholder:text-ink-subtle;
+  }
+  .input[aria-invalid="true"] {
+    @apply border-danger bg-danger-bg;
+  }
+  .input[type="file"] {
+    @apply h-auto py-xs text-body-sm text-ink-muted file:me-sm file:h-8 file:cursor-pointer file:rounded-sm file:border file:border-border file:bg-surface-container file:px-md file:font-label file:text-label-md file:text-on-surface hover:file:bg-surface-high;
+  }
+  .input-mono {
+    @apply font-mono tracking-wider uppercase;
+  }
+  .field-error {
+    @apply flex items-center gap-xs text-body-sm text-danger;
+  }
+  .check {
+    @apply flex min-h-10 cursor-pointer items-center gap-sm rounded-sm border border-border bg-surface-lowest px-sm text-body-md hover:bg-canvas has-[:checked]:border-accent has-[:checked]:bg-selected;
+  }
+  .check input {
+    @apply size-4 accent-primary-container;
+  }
+
+  /* ---- dense data tables ---- */
+  .table {
+    @apply w-full border-collapse text-body-sm;
+  }
+  .table th {
+    @apply border-b border-border bg-surface-low px-sm py-xs text-start font-label text-label-md text-on-surface-variant;
+  }
+  .table td {
+    @apply border-b border-border px-sm py-sm align-top;
+  }
+  .table tbody tr:hover {
+    @apply bg-canvas;
+  }
+  .table .num {
+    @apply text-end tnum;
+  }
+
+  /* ---- questions: option cards, true/false, word bank (shared with the kiosk) ---- */
+  .option-card {
+    @apply flex min-h-12 w-full cursor-pointer items-center gap-sm rounded-sm border border-border bg-surface-lowest px-md py-sm text-start text-body-lg hover:border-border-strong hover:bg-canvas;
+  }
+  .option-card[aria-checked="true"],
+  .option-card:has(input:checked) {
+    @apply border-[1.5px] border-accent bg-selected;
+  }
+  .option-card[aria-disabled="true"] {
+    @apply cursor-default hover:border-border hover:bg-surface-lowest;
+  }
+  .tf-card {
+    @apply flex min-h-14 cursor-pointer items-center justify-center gap-xs rounded-lg border border-border bg-surface-low font-headline text-headline-sm text-on-surface hover:bg-surface-container;
+  }
+  .tf-card[aria-checked="true"],
+  .tf-card:has(input:checked) {
+    @apply border-[1.5px] border-accent bg-surface-high text-primary;
+  }
+  .blank {
+    @apply mx-0.5 inline-flex min-w-28 items-center justify-center gap-xs rounded-sm px-md py-1 align-middle font-mono text-body-md font-semibold;
+  }
+  .blank-empty {
+    @apply border-2 border-dashed border-primary-container bg-surface-highest text-on-surface-variant;
+  }
+  .blank-filled {
+    @apply bg-secondary-fixed text-on-secondary-fixed;
+  }
+  .blank-active {
+    @apply ring-2 ring-accent ring-offset-2;
+  }
+  .word-chip {
+    @apply inline-flex items-center gap-xs rounded-sm border border-border bg-surface-lowest px-md py-xs font-mono text-body-md font-semibold text-on-surface shadow-panel;
+  }
+  button.word-chip:enabled {
+    @apply cursor-pointer hover:bg-primary-container hover:text-on-primary;
+  }
+  .word-chip-used {
+    @apply cursor-not-allowed bg-surface-high text-outline line-through opacity-70 hover:bg-surface-high hover:text-outline;
+  }
+
+  /* ---- question matrix cell (kiosk + previews) ---- */
+  .q-cell {
+    @apply relative flex h-10 items-center justify-center rounded-sm border font-mono text-label-md font-bold tnum;
+  }
+  .q-cell[data-state="unvisited"] {
+    @apply border-ink-subtle bg-surface-lowest text-ink-muted;
+  }
+  .q-cell[data-state="answered"] {
+    @apply border-ok bg-ok-bg text-ok-strong;
+  }
+  .q-cell[data-state="flagged"] {
+    @apply border-warn bg-warn-bg text-warn;
+  }
+  .q-cell[aria-current="true"] {
+    @apply border-primary-container bg-primary-container text-on-primary ring-2 ring-primary-container ring-offset-2;
+  }
+
+  /* ---- proctor seat tiles ---- */
+  .seat-tile {
+    @apply flex flex-col gap-xs rounded-lg border bg-surface-lowest p-sm text-body-sm;
+  }
+  .seat-tile[data-state="free"] {
+    @apply border-dashed border-border bg-canvas text-ink-subtle;
+  }
+  .seat-tile[data-state="checked_in"] {
+    @apply border-border-strong;
+  }
+  .seat-tile[data-state="started"] {
+    @apply border-primary-container;
+  }
+  .seat-tile[data-state="submitted"] {
+    @apply border-ok-border bg-ok-bg;
+  }
+  .seat-tile[data-state="locked_by_timeout"] {
+    @apply border-2 border-danger bg-danger-bg;
+  }
+
+  /* ---- progress bars in 10% steps (no inline styles: the CSP blocks them) ---- */
+  .progress-0 {
+    width: 0%;
+  }
+  .progress-10 {
+    width: 10%;
+  }
+  .progress-20 {
+    width: 20%;
+  }
+  .progress-30 {
+    width: 30%;
+  }
+  .progress-40 {
+    width: 40%;
+  }
+  .progress-50 {
+    width: 50%;
+  }
+  .progress-60 {
+    width: 60%;
+  }
+  .progress-70 {
+    width: 70%;
+  }
+  .progress-80 {
+    width: 80%;
+  }
+  .progress-90 {
+    width: 90%;
+  }
+  .progress-100 {
+    width: 100%;
+  }
+
+  /* ---- app chrome ---- */
+  .app-header {
+    @apply sticky top-0 z-40 border-b border-border bg-surface-lowest/95 shadow-bar backdrop-blur;
+  }
+  .nav-link {
+    @apply rounded-sm px-md py-xs font-label text-label-md text-on-surface-variant hover:bg-surface-high hover:text-on-surface;
+  }
+  .nav-link[aria-current="page"] {
+    @apply bg-primary-container font-headline text-headline-sm text-on-primary hover:bg-primary-container hover:text-on-primary;
+  }
+  .skip-link {
+    @apply absolute -top-12 start-sm z-50 rounded-sm bg-surface-lowest px-md py-sm focus:top-sm;
+  }
+
+  /* ---- htmx loading indicator ---- */
+  .htmx-indicator {
+    @apply hidden;
+  }
+  .htmx-request .htmx-indicator,
+  .htmx-request.htmx-indicator {
+    @apply inline-flex;
+  }
+}

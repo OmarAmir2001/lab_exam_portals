@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status_badge, alert, metric, csrf with context %}
+{% from "_band.html" import band %}
+{% block title %}Upload report · {{ subject.code }}{% endblock %}
+{% block band %}
+{% call band("Upload report", crumbs=[("Question banks", "/subjects"), (subject.code, "/subjects/" ~ subject.code)], subtitle=upload.filename ~ " · uploaded " ~ upload.created_at.strftime("%Y-%m-%d %H:%M"), badge=status_badge(upload.status.value)) %}
+  {% if upload.rejected_file %}<a class="btn btn-secondary" href="/subjects/{{ subject.code }}/uploads/{{ upload.id }}/rejected.xlsx">{{ icon("download") }}Rows to fix (.xlsx)</a>{% endif %}
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-lg pb-24">
+  <div class="grid gap-md sm:grid-cols-3">
+    {{ metric(preview|length, "Questions ready", "ok", "check_circle") }}
+    {{ metric(errors|length, "Problems", "danger" if errors else "neutral", "error") }}
+    {{ metric(warnings|length, "Warnings", "warn" if warnings else "neutral", "warning") }}
+  </div>
+
+  {% if errors %}
+  <section class="card" aria-labelledby="err-h">
+    <div class="card-header"><h2 id="err-h" class="section-title flex items-center gap-xs text-danger">{{ icon("error") }}Problems: these rows were not accepted</h2>
+      {% if upload.rejected_file %}<span class="help">Download "Rows to fix": each row has its problems in an Errors column.</span>{% endif %}</div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th scope="col">Sheet</th><th scope="col" class="num">Row</th><th scope="col">Column</th><th scope="col">Problem</th></tr></thead>
+        <tbody>
+        {% for i in errors %}
+          <tr><td>{{ i.sheet or "file" }}</td><td class="num">{{ i.row or "" }}</td><td>{{ i.column or "" }}{% if i.column_letter %} <span class="badge badge-neutral">{{ i.column_letter }}</span>{% endif %}</td><td dir="auto">{{ i.message }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if warnings %}
+  <section class="card" aria-labelledby="warn-h">
+    <div class="card-header"><h2 id="warn-h" class="section-title flex items-center gap-xs text-warn">{{ icon("warning") }}Warnings: accepted, but worth a look</h2></div>
+    <ul class="flex flex-col gap-xs text-body-sm">{% for i in warnings %}<li class="flex gap-xs">{% if i.sheet %}<span class="badge badge-neutral">{{ i.sheet }}{% if i.row %} · row {{ i.row }}{% endif %}</span>{% endif %}<span dir="auto">{{ i.message }}</span></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if preview %}
+  <section aria-labelledby="prev-h" class="flex flex-col gap-md">
+    <div class="flex flex-wrap items-end justify-between gap-sm">
+      <h2 id="prev-h" class="font-headline text-headline-md">Preview: as students will see them</h2>
+      <p class="help">Students get questions and options in a shuffled order. The answer key line is only shown to you.</p>
+    </div>
+    <div class="grid gap-md xl:grid-cols-2">
+      {% for item in preview %}
+        {% with q = item.question, number = loop.index, source = item.sheet ~ " · row " ~ item.row, edits = item.edits_id, key = item.key_summary %}{% include "partials/question.html" %}{% endwith %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+{% if upload.status.value == "pending" %}
+<div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface-lowest/95 shadow-raised backdrop-blur">
+  <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
+    <p class="flex items-center gap-xs text-body-sm text-on-surface-variant">{{ icon("info") }}Approving adds the {{ preview|length }} valid question(s) to the bank. Rows with problems are left out.</p>
+    <div class="flex items-center gap-sm">
+      <form method="post" action="/subjects/{{ subject.code }}/uploads/{{ upload.id }}/discard">{{ csrf() }}<button type="submit" class="btn btn-secondary">{{ icon("close") }}Discard upload</button></form>
+      {% if preview %}<form method="post" action="/subjects/{{ subject.code }}/uploads/{{ upload.id }}/approve">{{ csrf() }}<button type="submit" class="btn btn-primary" data-busy-label="Approving…">{{ icon("task_alt") }}Approve {{ preview|length }} question(s)</button></form>{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

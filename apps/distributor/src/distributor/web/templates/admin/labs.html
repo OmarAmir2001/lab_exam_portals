@@ -1,0 +1,51 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, csrf with context %}
+{% block title %}Labs · Admin{% endblock %}
+{% block heading %}Labs{% endblock %}
+{% block content %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card lg:col-span-8" aria-labelledby="list-h">
+    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("lab_profile", cls="text-primary-container") }}Labs and their masters</h2></div>
+    {% if labs %}
+    <ul class="flex flex-col gap-sm">
+      {% for lab, enrollment in labs %}
+      <li class="panel-low flex flex-col gap-sm">
+        <div class="flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm"><span class="badge badge-info">{{ lab.id }}</span><span class="font-semibold" dir="auto">{{ lab.name }}</span><span class="text-body-sm text-on-surface-variant tnum">{{ lab.seat_count }} seats</span></div>
+          {% if enrollment %}<span class="badge badge-ok">{{ icon("verified") }}Enrolled {{ enrollment.enrolled_at|local("%Y-%m-%d") }}</span>{% else %}<span class="badge badge-warn">{{ icon("warning") }}Not enrolled: its master cannot sync</span>{% endif %}
+        </div>
+        {% if enrollment %}
+        <div class="flex flex-wrap items-center justify-between gap-sm">
+          <span class="text-body-sm">Signing key <code class="break-all">{{ fingerprint(enrollment.signing_public) }}</code></span>
+          <details class="relative"><summary class="btn btn-secondary btn-sm list-none">{{ icon("lock") }}Revoke…</summary>
+            <form method="post" action="/admin/labs/{{ lab.id }}/revoke" class="absolute end-0 z-20 mt-xs flex w-80 flex-col gap-sm rounded-lg border-2 border-danger bg-surface-lowest p-md shadow-raised">{{ csrf() }}
+              <p class="text-body-sm">Revoke {{ lab.id }}'s enrollment? Its master stops syncing at once. Use this for a lost, stolen or replaced master. Also revoke its TLS certificate.</p>
+              <button type="submit" class="btn btn-danger btn-sm">{{ icon("lock") }}Revoke enrollment</button>
+            </form></details>
+        </div>
+        {% else %}
+        <details><summary class="cursor-pointer font-label text-label-lg text-secondary">Enroll this lab's master</summary>
+          <form method="post" action="/admin/labs/{{ lab.id }}/enroll" enctype="multipart/form-data" class="mt-sm grid gap-sm md:grid-cols-2">{{ csrf() }}
+            <div class="field md:col-span-2"><label class="label" for="b-{{ lab.id }}">The master's public.json</label><input class="input" id="b-{{ lab.id }}" name="bundle" type="file" accept=".json,application/json" required></div>
+            <div class="field"><label class="label" for="s-{{ lab.id }}">Signing fingerprint</label><input class="input input-mono" id="s-{{ lab.id }}" name="signing_fingerprint" required maxlength="120" autocomplete="off"></div>
+            <div class="field"><label class="label" for="e-{{ lab.id }}">Encryption fingerprint</label><input class="input input-mono" id="e-{{ lab.id }}" name="encryption_fingerprint" required maxlength="120" autocomplete="off"></div>
+            <p class="help md:col-span-2">Read both fingerprints off the master's screen in person (<code>exam-tools keygen</code> prints them). Enrollment is refused unless both match the file.</p>
+            <button type="submit" class="btn btn-primary md:col-span-2">{{ icon("verified") }}Enroll</button>
+          </form></details>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-body-md text-on-surface-variant">No labs yet. Add the first one.</p>{% endif %}
+  </section>
+  <section class="card lg:col-span-4" aria-labelledby="new-h">
+    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("add", cls="text-primary-container") }}Add or update a lab</h2></div>
+    <form method="post" action="/admin/labs" class="flex flex-col gap-md">{{ csrf() }}
+      <div class="field"><label class="label" for="lab_id">Lab ID</label><input class="input input-mono" id="lab_id" name="lab_id" required maxlength="32" placeholder="lab-2305" aria-describedby="l-help"><p id="l-help" class="help">Must match the master's MASTER_LAB_ID and its lab.yaml.</p></div>
+      <div class="field"><label class="label" for="name">Name</label><input class="input" id="name" name="name" maxlength="200" dir="auto"></div>
+      <div class="field"><label class="label" for="seats">Seats</label><input class="input tnum" id="seats" name="seats" type="number" min="1" max="500" required></div>
+      <button class="btn btn-primary" type="submit">{{ icon("add") }}Save lab</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
