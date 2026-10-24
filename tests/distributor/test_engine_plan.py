@@ -169,3 +169,16 @@ def test_wave_times_and_the_package_window() -> None:
         PlanRow(**{**row.__dict__, "first_wave_start": time(22, 0)}), late, CAIRO
     )
     assert until >= late[-1] + timedelta(minutes=60)  # waves running past midnight still fit
+
+
+def test_the_template_has_ten_explained_examples_that_read_cleanly_and_are_never_read() -> None:
+    from distributor.controllers.engine import EXAMPLE_SHEET, PLAN_EXAMPLES
+
+    template = build_plan_template()
+    rows = list(load_workbook(io.BytesIO(template))[EXAMPLE_SHEET].iter_rows(values_only=True))
+    assert rows[0][-1] == "What this row shows" and len(rows) == 11
+    assert all(r[0] and r[-1] for r in rows[1:])
+    with pytest.raises(PlanError, match="no exams"):  # the examples are not the plan
+        parse_plan(template, ImportLimits())
+    parsed = parse_plan(_plan([row for row, _ in PLAN_EXAMPLES]), ImportLimits())
+    assert len(parsed) == 10  # copied to the Exams sheet, every example is a valid row

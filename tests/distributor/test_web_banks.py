@@ -55,7 +55,14 @@ async def test_template_download_has_only_chosen_types(doctor) -> None:
     assert response.status_code == 200
     assert "spreadsheetml" in response.headers["content-type"]
     sheets = load_workbook(io.BytesIO(response.content)).sheetnames
-    assert sheets == ["Instructions", "MCQ", "Word bank", "_meta"]
+    assert sheets == [
+        "Instructions",
+        "MCQ",
+        "Word bank",
+        "Example MCQ",
+        "Example Word bank",
+        "_meta",
+    ]
     assert (await doctor.client.get("/subjects/CS101/template.xlsx")).status_code == 400
 
 

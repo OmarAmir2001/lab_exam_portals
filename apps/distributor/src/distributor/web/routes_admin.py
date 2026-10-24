@@ -22,6 +22,7 @@ from distributor.controllers.retention import (
     MIN_RETENTION_DAYS,
     RetentionController,
 )
+from distributor.controllers.roster_template import build_roster_template
 from distributor.enums import UserRole
 from distributor.keys import KeyFileError, load_distributor_keys
 from distributor.security import Passwords
@@ -523,6 +524,15 @@ async def exam_detail(
     c: AdminController = Depends(controller),
 ) -> Response:
     return await _page(request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id))
+
+
+@router.get("/roster-template.xlsx")
+async def roster_template(signed_in: SignedIn = Depends(admin)) -> Response:
+    return Response(
+        build_roster_template(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="roster-template.xlsx"'},
+    )
 
 
 @router.post("/exams/{exam_id}/roster")

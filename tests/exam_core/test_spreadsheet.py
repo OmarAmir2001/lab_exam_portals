@@ -89,7 +89,14 @@ def issue_at(result, sheet: str, row: int, column: str | None = None):
 
 def test_template_has_only_chosen_types_instructions_and_hidden_meta() -> None:
     wb = load_workbook(io.BytesIO(blank([QuestionType.MCQ, QuestionType.WORD_BANK])))
-    assert wb.sheetnames == [INSTRUCTIONS_SHEET, "MCQ", "Word bank", META_SHEET]
+    assert wb.sheetnames == [
+        INSTRUCTIONS_SHEET,
+        "MCQ",
+        "Word bank",
+        "Example MCQ",
+        "Example Word bank",
+        META_SHEET,
+    ]
     assert wb[META_SHEET].sheet_state == "hidden"
     mcq_sheet = wb["MCQ"]
     headers = [c.value for c in mcq_sheet[1]]
@@ -326,3 +333,29 @@ def test_renamed_header_unknown_sheet_and_row_limit() -> None:
     assert ("Notes", IssueCode.UNKNOWN_SHEET) in codes
     assert ("True-False", IssueCode.TOO_MANY_ROWS) in codes
     assert len(result.accepted) == 2
+
+
+def test_every_template_has_ten_explained_examples_that_are_never_imported() -> None:
+    from exam_core.spreadsheet.examples import EXAMPLE_PREFIX, EXAMPLES, EXPLANATION_HEADER
+
+    template = blank()
+    wb = load_workbook(io.BytesIO(template))
+    for qtype in ALL_TYPES:
+        ws = wb[f"{EXAMPLE_PREFIX}{REGISTRY[qtype].sheet.title}"]
+        rows = list(ws.iter_rows(values_only=True))
+        assert rows[0][-1] == EXPLANATION_HEADER
+        assert len([r for r in rows[1:] if any(r)]) == 10 == len(EXAMPLES[qtype])
+        assert all(r[-1] for r in rows[1:11])  # every row explained
+    result = parse(template)  # a blank template: the examples are not questions
+    assert not result.accepted
+    assert IssueCode.UNKNOWN_SHEET not in _codes(result)
+
+
+def test_every_example_uploads_cleanly_when_copied_to_the_real_sheet() -> None:
+    from exam_core.spreadsheet.examples import EXAMPLE_IMAGE, EXAMPLES
+
+    rows = {qtype: [row for row, _ in EXAMPLES[qtype]] for qtype in ALL_TYPES}
+    images = make_zip({EXAMPLE_IMAGE: image_bytes("PNG")})
+    result = parse(fill(blank(), rows), images)
+    assert not result.errors, [i.message for i in result.errors]
+    assert len(result.accepted) == 30

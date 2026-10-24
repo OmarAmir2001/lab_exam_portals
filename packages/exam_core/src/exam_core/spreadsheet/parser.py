@@ -21,6 +21,7 @@ from exam_core.limits import ImportLimits
 from exam_core.questions.base import DraftBase
 from exam_core.questions.registry import REGISTRY, QuestionTypeSpec
 from exam_core.report import Issue
+from exam_core.spreadsheet.examples import EXAMPLE_PREFIX
 from exam_core.spreadsheet.rows import FieldProblem, RowReader
 from exam_core.spreadsheet.spec import COL_ID, COL_IMAGE, SheetSpec
 from exam_core.spreadsheet.template import (
@@ -118,8 +119,8 @@ def parse_question_file(
         seen_ids: dict[str, str] = {}
         used_images: set[str] = set()
         for ws in wb.worksheets:
-            if ws.title in (INSTRUCTIONS_SHEET, META_SHEET):
-                continue
+            if ws.title in (INSTRUCTIONS_SHEET, META_SHEET) or ws.title.startswith(EXAMPLE_PREFIX):
+                continue  # help, metadata and the filled examples are never questions
             spec = specs_by_title.get(ws.title)
             if spec is None:
                 result.issues.append(

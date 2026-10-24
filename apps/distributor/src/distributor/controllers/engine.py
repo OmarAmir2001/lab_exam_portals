@@ -108,6 +108,12 @@ INSTRUCTIONS = (
         "Uploading the same plan again skips exams that already exist.",
         "رفع الخطة نفسها مرة أخرى يتخطى الامتحانات الموجودة.",
     ),
+    (
+        "The grey sheet 'Example exams' shows 10 filled rows and what each one shows. It is "
+        "never uploaded: fill the Exams sheet.",
+        "الورقة الرمادية 'Example exams' فيها 10 صفوف مملوءة مع شرح كل صف. لا تُرفع أبدًا: "
+        "املأ ورقة Exams.",
+    ),
 )
 
 _HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -167,6 +173,8 @@ def build_plan_template() -> bytes:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
     help_ws["A1"].font = Font(bold=True)
 
+    _write_plan_examples(wb.create_sheet(EXAMPLE_SHEET))
+
     meta = wb.create_sheet(META_SHEET)
     meta.append(["format_version", PLAN_FORMAT_VERSION])
     meta.append(["kind", PLAN_KIND])
@@ -174,6 +182,176 @@ def build_plan_template() -> bytes:
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+EXAMPLE_SHEET = "Example exams"
+EXPLANATION_HEADER = "What this row shows"
+# Ten filled rows, one lesson each. Never read as a plan (only the Exams sheet is).
+PLAN_EXAMPLES: tuple[tuple[dict[str, Any], str], ...] = (
+    (
+        {
+            "exam_id": "cs101-final-2026",
+            "subject": "CS101",
+            "recipe": "Final",
+            "title": "CS101 Final",
+            "date": date(2027, 1, 10),
+            "first_wave_start": time(9, 0),
+            "duration_minutes": 60,
+            "labs": "lab-2305, lab-2306",
+        },
+        "Only the required columns. Two labs: students are split over them by working PCs. "
+        "Waves every 75 minutes (60 + 15); students come from course CS101 (the subject).",
+    ),
+    (
+        {
+            "exam_id": "cs101-makeup-2026",
+            "subject": "CS101",
+            "recipe": "Final",
+            "title": "CS101 Final (make-up)",
+            "date": date(2027, 1, 24),
+            "first_wave_start": time(11, 0),
+            "duration_minutes": 60,
+            "labs": "lab-2305",
+        },
+        "A make-up in one lab: a new exam ID, the same subject and recipe.",
+    ),
+    (
+        {
+            "exam_id": "is201-midterm",
+            "subject": "IS201",
+            "recipe": "Midterm",
+            "title": "قواعد البيانات - منتصف الفصل",
+            "date": date(2027, 1, 11),
+            "first_wave_start": time(10, 30),
+            "duration_minutes": 45,
+            "labs": "lab-2306",
+        },
+        "An Arabic title is fine. Times are local (the server's time zone).",
+    ),
+    (
+        {
+            "exam_id": "cs102-quiz-1",
+            "subject": "CS102",
+            "recipe": "Quiz",
+            "title": "CS102 Quiz 1",
+            "date": date(2027, 1, 12),
+            "first_wave_start": time(8, 30),
+            "duration_minutes": 20,
+            "labs": "lab-2305",
+            "wave_gap_minutes": 30,
+        },
+        "wave_gap_minutes 30: waves start at 08:30, 09:00, 09:30 ... (at least the duration).",
+    ),
+    (
+        {
+            "exam_id": "cs101-sec-a",
+            "subject": "CS101",
+            "recipe": "Lab test",
+            "title": "CS101 Lab test (section A)",
+            "date": date(2027, 1, 13),
+            "first_wave_start": time(9, 0),
+            "duration_minutes": 30,
+            "labs": "lab-2305",
+            "course_code": "CS101-A",
+        },
+        "course_code: fetch only section A's students (as the roster source names it).",
+    ),
+    (
+        {
+            "exam_id": "cs101-sec-b",
+            "subject": "CS101",
+            "recipe": "Lab test",
+            "title": "CS101 Lab test (section B)",
+            "date": date(2027, 1, 13),
+            "first_wave_start": time(13, 0),
+            "duration_minutes": 30,
+            "labs": "lab-2305",
+            "course_code": "CS101-B",
+        },
+        "Section B the same day, after section A: the same lab can't hold two exams at once.",
+    ),
+    (
+        {
+            "exam_id": "ma201-final",
+            "subject": "MA201",
+            "recipe": "Final",
+            "title": "MA201 Final",
+            "date": "2027-01-14",
+            "first_wave_start": "09:00",
+            "duration_minutes": 90,
+            "labs": "lab-2305; lab-2306; lab-2307",
+        },
+        "Date and time typed as text (YYYY-MM-DD, HH:MM) also work. Labs separated by ; or ,.",
+    ),
+    (
+        {
+            "exam_id": "cs201-final-retake",
+            "subject": "CS201",
+            "recipe": "Final",
+            "title": "CS201 Final (retake)",
+            "date": date(2027, 2, 2),
+            "first_wave_start": time(10, 0),
+            "duration_minutes": 60,
+            "labs": "lab-2306",
+            "term": "2026-fall",
+        },
+        "term: students of an earlier term (as the roster source names terms). Empty: current.",
+    ),
+    (
+        {
+            "exam_id": "is301-practical",
+            "subject": "IS301",
+            "recipe": "Practical",
+            "title": "IS301 Practical",
+            "date": date(2027, 1, 15),
+            "first_wave_start": time(15, 0),
+            "duration_minutes": 120,
+            "labs": "lab-2307",
+            "wave_gap_minutes": 150,
+            "course_code": "IS301",
+            "term": "2027-spring",
+        },
+        "Every optional column filled: a long exam with a 30-minute break between waves.",
+    ),
+    (
+        {
+            "exam_id": "cs101-evening",
+            "subject": "CS101",
+            "recipe": "Final",
+            "title": "CS101 Final (evening)",
+            "date": date(2027, 1, 10),
+            "first_wave_start": time(18, 0),
+            "duration_minutes": 60,
+            "labs": "lab-2305",
+        },
+        "Same day and lab as the first example, in the evening: allowed once that exam's "
+        "last wave has ended (the check tells you if a lab is still busy).",
+    ),
+)
+
+
+def _write_plan_examples(ws: Any) -> None:
+    ws.sheet_properties.tabColor = "94A3B8"
+    for col, (name, required, _) in enumerate(_COLUMNS, start=1):
+        cell = ws.cell(row=1, column=col, value=name)
+        cell.font = _HEADER_FONT
+        cell.fill = _REQUIRED_FILL if required else _OPTIONAL_FILL
+        ws.column_dimensions[cell.column_letter].width = 22 if name != "title" else 30
+    note = ws.cell(row=1, column=len(_COLUMNS) + 1, value=EXPLANATION_HEADER)
+    note.font, note.fill = _HEADER_FONT, _OPTIONAL_FILL
+    ws.column_dimensions[note.column_letter].width = 70
+    for number, (row, explanation) in enumerate(PLAN_EXAMPLES, start=2):
+        for col, name in enumerate(PLAN_COLUMNS, start=1):
+            cell = ws.cell(row=number, column=col, value=row.get(name))
+            if name == "date" and isinstance(row.get(name), date):
+                cell.number_format = "yyyy-mm-dd"
+            if name == "first_wave_start" and isinstance(row.get(name), time):
+                cell.number_format = "hh:mm"
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
+        cell = ws.cell(row=number, column=len(_COLUMNS) + 1, value=explanation)
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "A2"
 
 
 # ---- reading a plan ---------------------------------------------------------------------------
