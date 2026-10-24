@@ -60,6 +60,15 @@ describe("students sign in at any PC", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Too many wrong tries");
   });
 
+  it("clears the previous student's local copies when the PC is free again", async () => {
+    window.localStorage.setItem("momtahan:answers:lab-101:2026001:x", "{}");
+    window.localStorage.setItem("momtahan:lang", '"ar"');
+    renderKiosk();
+    await screen.findByLabelText("Student ID");
+    expect(window.localStorage.getItem("momtahan:answers:lab-101:2026001:x")).toBeNull();
+    expect(window.localStorage.getItem("momtahan:lang")).toBe('"ar"'); // the PC's own choice stays
+  });
+
   it("can't be sent empty", async () => {
     renderKiosk();
     await screen.findByLabelText("Student ID");

@@ -87,6 +87,15 @@ def _dummy_hash() -> str:
     return hash_exam_password(secrets.token_urlsafe(16), PasswordKind.PROVIDED)
 
 
+def _other_wave(
+    row: t.ExamSession | None, package_id: str, wave: int, exam_ids: dict[str, str]
+) -> dict[str, Any] | None:
+    """Who uses this PC in another wave right now (rolling waves share the lab's PCs)."""
+    if row is None or (row.package_id, row.wave) == (package_id, wave):
+        return None
+    return {"exam_id": exam_ids.get(row.package_id, ""), "wave": row.wave, "state": row.state.value}
+
+
 def _ms(delta: timedelta) -> int:
     return int(delta.total_seconds() * 1000)
 
@@ -146,7 +155,9 @@ class ExamService:
             ]
         if wave.state not in (WaveState.SCHEDULED, *RUNNING_WAVE_STATES):
             raise SignalError(Signal.WAVE_STATE)
-        if wave.state is WaveState.SCHEDULED and running:
+        if wave.state is WaveState.SCHEDULED and any(w.state is WaveState.OPEN for w in running):
+            # rolling waves: the next wave may open once the running one is closed (no new
+            # starts); its last students keep writing and their PCs free up as they finish
             raise SignalError(Signal.ANOTHER_WAVE_RUNNING)
         if (package_id, number) in self.rt.pools:
             return  # already open in this process
@@ -341,7 +352,7 @@ class ExamService:
                     if existing.state in ACTIVE_SESSION_STATES:
                         return existing  # a second scan of the same card changes nothing
                     raise SignalError(Signal.ALREADY_FINISHED)
-                taken = await sessions.active_seats(package_id, entry.wave)
+                taken = set(await sessions.busy_seats())  # every wave: PCs are shared
                 seat = self._choose_seat(seat, taken)
                 row = await sessions.add(
                     t.ExamSession(
@@ -460,7 +471,7 @@ class ExamService:
                     raise SignalError(Signal.NOT_CHECKED_IN)
                 if new_seat == row.seat:
                     return
-                taken = await SessionRepo(session).active_seats(package_id, row.wave)
+                taken = set(await SessionRepo(session).busy_seats())
                 self._choose_seat(new_seat, taken)
                 row.seat_moves = [*(row.seat_moves or []), row.seat]
                 old, row.seat = row.seat, new_seat
@@ -746,6 +757,8 @@ class ExamService:
     async def overview(self) -> list[dict[str, Any]]:
         now = self._now()
         async with self.rt.db.reader() as session:
+            busy = await SessionRepo(session).busy_seats()
+            exam_ids = {p.package_id: p.exam_id for p in await PackageRepo(session).ready()}
             out = []
             for package in await PackageRepo(session).ready():
                 meta = self._meta(package)
@@ -774,7 +787,14 @@ class ExamService:
                     for person in sorted(people, key=lambda p: p["id"]):  # newest wins a seat
                         by_seat[person["seat"]] = person
                     seats = [
-                        {"seat": n, "address": str(addr), "person": by_seat.get(n)}
+                        {
+                            "seat": n,
+                            "address": str(addr),
+                            "person": by_seat.get(n),
+                            "other_wave": _other_wave(
+                                busy.get(n), package.package_id, wave.number, exam_ids
+                            ),
+                        }
                         for n, addr in sorted(self.rt.lab.seats.items())
                     ]
                     waves.append(

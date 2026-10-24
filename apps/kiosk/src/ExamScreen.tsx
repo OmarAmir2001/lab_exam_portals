@@ -17,7 +17,7 @@ import { isAnswered } from "./questions/registry";
 import { AnswerQueue } from "./state/answerQueue";
 import type { QueueSnapshot } from "./state/answerQueue";
 import { Countdown } from "./state/countdown";
-import { readJson, writeJson } from "./state/storage";
+import { ANSWERS_PREFIX, readJson, writeJson } from "./state/storage";
 
 const PAPER_RETRY_MS = 3_000;
 const TIME_SYNC_MS = 10_000;
@@ -77,7 +77,7 @@ export function ExamScreen(props: ExamProps) {
 function Exam({ status, online, setOnline, onEnded, paper }: ExamProps & { paper: PaperView }) {
   const { t } = useLang();
   const questions = paper.questions;
-  const storageKey = `momtahan:answers:${status.lab_id}:${status.student_id}:${paper.deadline}`;
+  const storageKey = `${ANSWERS_PREFIX}${status.lab_id}:${status.student_id}:${paper.deadline}`;
   const uiKey = `${storageKey}:ui`;
 
   const ended = useRef(false);

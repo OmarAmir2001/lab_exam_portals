@@ -247,7 +247,7 @@ def select_wave(exams: list[dict[str, Any]], wanted: str | None) -> tuple[Any, A
         for e, w in pairs:
             if f"{e['package'].package_id}:{w['wave'].number}" == wanted:
                 return e, w
-    for states in (RUNNING, WAITING):
+    for states in (("open",), ("closing",), WAITING):  # rolling: the open wave first
         for e, w in pairs:
             if w["wave"].state.value in states:
                 return e, w

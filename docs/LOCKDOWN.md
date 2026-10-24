@@ -17,7 +17,7 @@ No single layer is enough; a student at a PC they control can defeat any browser
 3. **Each PC in exam mode** blocks all outbound traffic except to the master, and USB storage.
 4. **The exam account** has no desktop: its only program is Edge in full-screen kiosk mode, which
    can open the master and nothing else.
-5. **Procedure:** proctors in the room, ID cards checked at the PCs, PCs wiped between waves.
+5. **Procedure:** proctors in the room, ID cards checked at the PCs, PCs wiped between exams.
 
 ## 1. The lab network (once, by lab IT)
 
@@ -78,11 +78,14 @@ student ID and exam password and press Start. Proctors check ID cards at the PCs
 proves who typed it only as well as students keep it to themselves) and check in by hand anyone
 who can't sign in. Everything else is on the proctor screen; see the master README.
 
-**Between waves** (each PC, as administrator), after the wave is closed:
+**Waves roll:** after the proctor closes a wave (no new starts), the next wave opens and each
+PC takes its next student a minute after its own student finishes. The kiosk clears the previous
+student's local copies itself, and their answers are already on the master. For a full wipe of a
+PC before its next student (recommended between exams, optional within one):
 ```powershell
 .\Reset-ExamPC.ps1    # signs the exam account out and deletes its browser data
 ```
-Then sign the PC into `exam` again for the next wave. Answers are on the master, not the PC, so
+Then sign the PC into `exam` again. Answers are on the master, not the PC, so
 wiping loses nothing. With PowerShell remoting enabled (`Enable-PSRemoting`), lab IT can wipe the
 whole lab from one PC:
 ```powershell

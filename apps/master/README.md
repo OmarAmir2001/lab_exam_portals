@@ -51,10 +51,12 @@ key isn't a distributor key, or SQLite is older than 3.37.
 5. **Close the wave** when everyone has started (no more starts). Students already writing finish their own time.
 6. **Seal results** once nobody is still writing. The sealed file waits in the outbox until the
    distributor returns a signed receipt; the screen shows what is waiting.
-7. **The next wave** opens only after this one is sealed (waves run one after another). Each PC
-   shows "submitted" or "time is up" for `SEAT_RELEASE_SECONDS` (60) after its student finishes,
-   then returns to the sign-in screen; a next-wave student who signs in early is told the wave
-   isn't open yet.
+7. **Rolling waves:** once a wave is **closed** (no new starts), open the next one; its
+   students sign in on PCs as they free up. Each PC shows "submitted" or "time is up" for
+   `SEAT_RELEASE_SECONDS` (60) after its student finishes, clears that student's local copies
+   and returns to the sign-in screen. A PC still used by the earlier wave shows "In use · W1" on
+   the next wave's seat grid and can't be taken. Seal the earlier wave when its last student
+   finishes (the next one keeps running). Only one wave can be *open* (taking starts) at a time.
 
 The waves list at the top is grouped by day (**Today**, Tomorrow, Yesterday, then dates), each
 wave with its opening or planned time; days whose waves are all finished fold under *Earlier

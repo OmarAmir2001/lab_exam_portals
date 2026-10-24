@@ -267,6 +267,9 @@
   .seat-tile[data-state="free"] {
     @apply border-dashed border-border bg-canvas text-ink-subtle;
   }
+  .seat-tile[data-state="busy"] { /* a student of another wave (rolling waves) */
+    @apply border-solid border-border bg-surface-container text-on-surface-variant;
+  }
   .seat-tile[data-state="checked_in"] {
     @apply border-border-strong;
   }
