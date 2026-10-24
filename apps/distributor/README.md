@@ -117,6 +117,34 @@ Every request needs a valid client certificate and an `X-Lab-Signature` header. 
 single-use and requests are rate-limited per lab. **The CRL is read at startup:** after revoking
 a certificate, copy the new `crl.pem` and restart `distributor-sync`.
 
+## Backup and restore
+
+`distributor-admin backup` runs `pg_dump` (custom format) to `DISTRIBUTOR_BACKUP_DIR` (or `--out`):
+mode 0600 in a 0700 folder, written as `.partial` and renamed only when pg_dump succeeds, and dumps
+older than `DISTRIBUTOR_BACKUP_KEEP_DAYS` (default 30) are deleted. The database password reaches
+pg_dump through its environment, never its command line. Needs the PostgreSQL client tools of the
+server's major version (`--pg-dump /path/to/pg_dump` if not on PATH).
+
+Run it nightly from the server's scheduler, for example cron on Linux:
+
+```cron
+15 2 * * *  cd /srv/exam-distributor && uv run distributor-admin backup >> /var/log/exam-backup.log 2>&1
+```
+
+(or a Windows Task Scheduler task running the same command). Keep the dumps on an encrypted disk,
+copy them off the server (they hold answer keys and results), and keep them **no longer than the
+results retention period** (Admin console → Settings).
+
+**Restore** into an empty database, then start the apps:
+
+```bash
+createdb -h HOST -U exam exam_restored
+pg_restore -h HOST -U exam -d exam_restored --no-owner distributor-YYYYmmdd-HHMMSS.dump
+# point DISTRIBUTOR_DATABASE_URL at it, run `uv run alembic upgrade head`, start the apps
+```
+
+Try a restore once per term on a spare machine: a backup that was never restored is a hope.
+
 ## Test
 
 ```bash

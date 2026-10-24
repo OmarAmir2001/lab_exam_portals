@@ -9,13 +9,14 @@ import asyncio
 import getpass
 import sys
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from exam_core.keys import PublicKeyBundle
 from pydantic import ValidationError
 
+from distributor.backup import BackupError, backup_database
 from distributor.controllers.auth import AuthController
 from distributor.controllers.exams import ExamController, ExamError
 from distributor.controllers.labs import LabController, LabError
@@ -190,6 +191,20 @@ async def _publish(settings: Settings, args: argparse.Namespace) -> None:
     await _with_session(settings, work)
 
 
+async def _backup(settings: Settings, args: argparse.Namespace) -> None:
+    folder = args.out or settings.BACKUP_DIR
+    if folder is None:
+        raise ValueError("give --out or set DISTRIBUTOR_BACKUP_DIR")
+    target = await backup_database(
+        settings.DATABASE_URL.get_secret_value(),
+        Path(folder),
+        keep_days=settings.BACKUP_KEEP_DAYS,
+        pg_dump=args.pg_dump,
+        now=datetime.now(UTC),
+    )
+    print(f"backup written: {target} ({target.stat().st_size} bytes)")
+
+
 async def _wave_codes(settings: Settings, args: argparse.Namespace) -> None:
     async def work(session: Any) -> None:
         print(
@@ -268,6 +283,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = command("wave-codes", _wave_codes, "show the wave codes for the coordinator (logged)")
     p.add_argument("--exam", required=True)
+
+    p = command(
+        "backup", _backup, "dump the database to a private file and prune old dumps (nightly)"
+    )
+    p.add_argument("--out", type=Path, help="folder (default DISTRIBUTOR_BACKUP_DIR)")
+    p.add_argument("--pg-dump", default="pg_dump", help="path to pg_dump, if not on PATH")
     return parser
 
 
@@ -275,7 +296,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         asyncio.run(args.handler(get_settings(), args))
-    except (ValueError, ExamError, LabError, KeyFileError, ValidationError, OSError) as exc:
+    except (
+        ValueError,
+        ExamError,
+        LabError,
+        KeyFileError,
+        ValidationError,
+        OSError,
+        BackupError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     return 0

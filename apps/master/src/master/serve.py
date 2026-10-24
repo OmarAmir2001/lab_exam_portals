@@ -13,6 +13,7 @@ from datetime import timedelta
 
 import uvicorn
 
+from master.controllers.backup import AutoBackup
 from master.controllers.clock import ClockKeeper, start_clock
 from master.controllers.exam import ExamService
 from master.controllers.sync import DistributorClient, SyncWorker
@@ -44,10 +45,18 @@ async def ticker(runtime: Runtime, stop: asyncio.Event) -> None:
         runtime.db, runtime.clock, timedelta(seconds=runtime.settings.CLOCK_JUMP_WARN_SECONDS)
     )
     exam = ExamService(runtime)
+    settings = runtime.settings
+    backups = AutoBackup(
+        settings.sqlite_path,
+        settings.backup_dir,
+        every=timedelta(minutes=settings.BACKUP_EVERY_MINUTES),
+        keep=settings.BACKUP_KEEP,
+    )
     while not stop.is_set():
         try:
             await keeper.tick()
             await exam.sweep_timeouts()
+            await backups.tick(running=await exam.wave_running(), now=runtime.clock.now())
         except Exception:  # the ticker must outlive any single failure
             logger.exception("ticker.error")
         with contextlib.suppress(TimeoutError):

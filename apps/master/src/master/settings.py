@@ -71,7 +71,16 @@ class Settings(DatabaseSettings):
     CLOCK_JUMP_WARN_SECONDS: int = Field(2, ge=1)
     ANSWER_MAX_BYTES: int = Field(16 * 1024, gt=0)
 
+    # --- backups ----------------------------------------------------------------------------
+    BACKUP_DIR: Path | None = None  # default DATA_DIR/backups; better: a second disk
+    BACKUP_EVERY_MINUTES: int = Field(5, ge=0, le=120)  # while a wave runs; 0 = off
+    BACKUP_KEEP: int = Field(48, ge=1, le=1000)  # newest automatic copies kept
+
     model_config = _ENV
+
+    @property
+    def backup_dir(self) -> Path:
+        return self.BACKUP_DIR or self.DATA_DIR / "backups"
 
     _abs_paths = field_validator(
         "LAB_CONFIG_PATH",
@@ -82,6 +91,7 @@ class Settings(DatabaseSettings):
         "SYNC_TLS_CA",
         "TLS_CERT",
         "TLS_KEY",
+        "BACKUP_DIR",
     )(_require_absolute)
 
     @property
