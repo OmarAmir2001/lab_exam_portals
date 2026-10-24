@@ -69,3 +69,4 @@ class AuditAction(StrEnum):
     RESULTS_PURGED = "results_purged"
     EXAM_LAB_ADDED = "exam_lab_added"
     EXAM_LAB_REMOVED = "exam_lab_removed"
+    EXAM_UPDATED = "exam_updated"

@@ -234,6 +234,14 @@ class Exam(Base):
     # first publish, never cleared: once labs could download it, the exam can't be deleted
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # "Run again": the exam this one re-runs (make-up or re-sit), and whether its packages must
+    # leave out every question the original used.
+    rerun_of: Mapped[str | None] = mapped_column(
+        ForeignKey("exams.id", ondelete="SET NULL", name="fk_exams_rerun_of"), nullable=True
+    )
+    avoid_previous_questions: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), default=False
+    )
     __table_args__ = (
         CheckConstraint("duration_seconds > 0", name="ck_exams_duration"),
         CheckConstraint("valid_until > valid_from", name="ck_exams_window"),

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.admin import AdminController, AdminError
 from distributor.controllers.auth import SignedIn
-from distributor.controllers.exams import ExamController, ExamError
+from distributor.controllers.exams import ExamController, ExamError, RosterChoice
 from distributor.controllers.labs import LabController, LabError
 from distributor.controllers.lifecycle import ExamLifecycle
 from distributor.controllers.retention import (
@@ -65,6 +65,8 @@ DONE = {
         "Exam archived: hidden from the lists and read-only. Its results stay available."
     ),
     "exam_unarchived": "Exam restored from the archive.",
+    "rerun_created": "Re-run created: check its roster and window, then build and publish it.",
+    "avoid_updated": "Saved. Build the packages again.",
     "lab_added": "Lab added. Import its roster, then build the packages again.",
     "lab_removed": "Lab removed, with its roster and wave codes. Build the packages again.",
     "exam_purged": "Exam and its results permanently removed. One audit line records it.",
@@ -507,6 +509,70 @@ async def import_roster(
             request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id), error=message
         )
     return _done(f"/admin/exams/{exam_id}", "roster_imported")
+
+
+@router.post("/exams/{exam_id}/rerun")
+async def rerun_exam(
+    request: Request,
+    exam_id: str,
+    new_id: str = Form(max_length=64, alias="exam_id"),
+    title: str = Form("", max_length=200),
+    valid_from: str = Form(max_length=32),
+    valid_until: str = Form(max_length=32),
+    roster: RosterChoice = Form(),
+    avoid_previous: str = Form(""),
+    signed_in: SignedIn = Depends(admin_write),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        await ExamController(session, settings).create_rerun(
+            exam_id,
+            exam_id=new_id.strip(),
+            title=title,
+            valid_from=_local(valid_from, settings),
+            valid_until=_local(valid_until, settings),
+            roster=roster,
+            avoid_previous=avoid_previous == "yes",
+            actor=signed_in.user.username,
+        )
+    except EXPECTED as exc:
+        return await _page(
+            request,
+            "admin/exam.html",
+            signed_in,
+            "exams",
+            _exam_ctx(c, exam_id),
+            error=_error_text(exc),
+        )
+    return _done(f"/admin/exams/{new_id.strip()}", "rerun_created")
+
+
+@router.post("/exams/{exam_id}/avoid-previous")
+async def set_avoid_previous(
+    request: Request,
+    exam_id: str,
+    avoid: str = Form(""),
+    signed_in: SignedIn = Depends(admin_write),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        await ExamController(session, settings).set_avoid_previous(
+            exam_id, avoid == "yes", signed_in.user.username
+        )
+    except EXPECTED as exc:
+        return await _page(
+            request,
+            "admin/exam.html",
+            signed_in,
+            "exams",
+            _exam_ctx(c, exam_id),
+            error=_error_text(exc),
+        )
+    return _done(f"/admin/exams/{exam_id}", "avoid_updated")
 
 
 @router.post("/exams/{exam_id}/labs")

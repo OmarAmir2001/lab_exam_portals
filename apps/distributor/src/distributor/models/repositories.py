@@ -520,6 +520,16 @@ class ExamRepo(_Repo):
             pg_insert(t.ExamLab).values(exam_id=exam_id, lab_id=lab_id).on_conflict_do_nothing()
         )
 
+    async def question_ids_used(self, exam_id: str) -> set[str]:
+        """Every question (any version) that went into any of the exam's packages."""
+        stmt = (
+            select(t.PackageQuestion.question_id)
+            .join(t.Package, t.Package.id == t.PackageQuestion.package_id)
+            .where(t.Package.exam_id == exam_id)
+            .distinct()
+        )
+        return set((await self.session.scalars(stmt)).all())
+
     async def remove_lab(self, exam_id: str, lab_id: str) -> None:
         """Its waves, roster, wave codes and packages go with it (ON DELETE CASCADE)."""
         await self.session.execute(
