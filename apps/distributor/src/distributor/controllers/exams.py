@@ -291,7 +291,7 @@ class ExamController:
                 status=ExamStatus.DRAFT,
             )
             for lab_id in lab_ids:
-                if await LabRepo(self.session).get(lab_id) is None:
+                if await LabRepo(self.session).usable(lab_id) is None:
                     raise ExamError([f"no lab {lab_id!r}"])
                 await exams.add_lab(exam_id, lab_id)
             await AuditRepo(self.session).record(
@@ -390,13 +390,13 @@ class ExamController:
             )
             students = 0
             for lab_id in labs:
+                lab = await LabRepo(self.session).usable(lab_id)
+                if lab is None:
+                    raise ExamError([f"lab {lab_id!r} was removed; restore it first (Labs page)"])
                 await exams.add_lab(exam_id, lab_id)
                 rows = by_lab.get(lab_id, [])
                 if not rows:
                     continue
-                lab = await LabRepo(self.session).get(lab_id)
-                if lab is None:  # cannot happen: exam_labs has a foreign key to labs
-                    raise ExamError([f"no lab {lab_id!r}"])
                 entries = assign_waves([RosterRow(*row) for row in rows], lab.capacity)
                 numbers = sorted({w for _, _, w in entries})
                 # a new exam: new generated passwords; provided ones (hashes) carry over
@@ -452,7 +452,7 @@ class ExamController:
         async with self.session.begin():
             exams = ExamRepo(self.session)
             exam = await self._exam_for_lab_change(exams, exam_id)
-            if await LabRepo(self.session).get(lab_id) is None:
+            if await LabRepo(self.session).usable(lab_id) is None:
                 raise ExamError([f"no lab {lab_id!r}"])
             if lab_id in await exams.lab_ids(exam_id):
                 return  # already there: nothing to do

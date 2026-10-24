@@ -206,6 +206,9 @@ class Lab(Base):
     out_of_service_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pending_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pcs_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Removed by the coordinator after it had exams: kept for their history and results, but
+    # offered for no new exam and its master can't sync. (A never-used lab is deleted instead.)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     __table_args__ = (CheckConstraint("seat_count > 0", name="ck_labs_seat_count"),)
 
     @property

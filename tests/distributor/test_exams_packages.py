@@ -10,7 +10,7 @@ from distributor.controllers.banks import BankController, UploadFiles
 from distributor.controllers.exams import ExamController, ExamError, parse_roster
 from distributor.controllers.labs import LabController, LabError
 from distributor.controllers.recipes import RecipeController
-from distributor.models.repositories import SubjectRepo, UserRepo
+from distributor.models.repositories import ExamRepo, SubjectRepo, UserRepo
 from exam_core.enums import QuestionType
 from exam_core.keys import KeyRole, generate_key_bundle
 from exam_core.limits import ImportLimits
@@ -339,3 +339,62 @@ def test_roster_files_get_the_same_container_checks_as_question_files() -> None:
 
     with pytest.raises(ExamError, match="not an Excel"):
         parse_roster(b"PK\x03\x04 not really a zip", limits)
+
+
+async def test_removing_a_lab_deletes_it_or_keeps_it_for_history(db, settings) -> None:
+    from distributor.controllers.labs import RemoveOutcome
+    from distributor.models import tables as t
+    from distributor.models.repositories import LabRepo
+
+    await _bank_and_recipe(db, settings, RULES)
+    await _labs(db)
+    await _exam(db, settings)
+    async with db.sessionmaker() as session:
+        await LabController(session).save_lab("lab-c", "Never used", 10, "t")
+    async with db.sessionmaker() as session:
+        assert await LabController(session).remove("lab-c", "t") is RemoveOutcome.DELETED
+    async with db.sessionmaker() as session:
+        assert await LabRepo(session).get("lab-c") is None
+
+    async with db.sessionmaker() as session:  # an exam still in use includes it
+        with pytest.raises(LabError, match="cs101-mid"):
+            await LabController(session).remove("lab-b", "t")
+
+    async with db.sessionmaker() as session, session.begin():  # the exam is over and archived
+        (await session.get(t.Exam, "cs101-mid")).archived_at = FROM
+    async with db.sessionmaker() as session:
+        outcome = await LabController(session).remove("lab-b", "t")
+    assert outcome is RemoveOutcome.KEPT_FOR_HISTORY
+    async with db.sessionmaker() as session:
+        labs = LabRepo(session)
+        lab = await labs.get("lab-b")
+        assert lab.removed_at is not None and await labs.active_enrollment("lab-b") is None
+        assert "lab-b" in await ExamRepo(session).lab_ids("cs101-mid")  # history intact
+
+    async with db.sessionmaker() as session:  # offered for nothing new
+        with pytest.raises(ExamError, match="no lab"):
+            await ExamController(session, settings).create(
+                exam_id="cs101-new",
+                subject_code="CS101",
+                recipe_name="Midterm",
+                title="New",
+                duration_seconds=900,
+                valid_from=FROM,
+                valid_until=FROM + timedelta(days=1),
+                lab_ids=["lab-b"],
+            )
+    async with db.sessionmaker() as session:
+        with pytest.raises(LabError, match="restore"):
+            await LabController(session).save_lab("lab-b", "Again", 5, "t")
+    async with db.sessionmaker() as session:
+        public = LABS["lab-b"].public()
+        with pytest.raises(LabError, match="does not exist"):
+            await LabController(session).enroll(
+                public, public.signing_fingerprint, public.encryption_fingerprint, "t"
+            )
+
+    async with db.sessionmaker() as session:
+        await LabController(session).restore("lab-b", "t")
+        await LabController(session).restore("lab-b", "t")  # safe to repeat
+    async with db.sessionmaker() as session:
+        assert (await LabRepo(session).get("lab-b")).removed_at is None

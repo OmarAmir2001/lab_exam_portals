@@ -19,6 +19,8 @@ GUARDED = [
     ("/admin/exams/cs101-mid/publish", {}, "/admin/exams/cs101-mid"),
     ("/admin/labs/lab-a/enroll", {}, "/admin/labs"),
     ("/admin/labs/lab-a/revoke", {}, "/admin/labs"),
+    ("/admin/labs/lab-a/remove", {}, "/admin/labs"),
+    ("/admin/labs/lab-a/restore", {}, "/admin/labs"),
     (f"/admin/users/{NOBODY}/password", {"password": "x" * 16}, "/admin/users"),
     (f"/admin/users/{NOBODY}/active", {"active": "false"}, "/admin/users"),
     ("/admin/subjects/CS101/owners", {"username": "dr.amal", "owner": "true"}, "/admin/subjects"),

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.enums import (
     AuditAction,
+    ExamStatus,
     PackageStatus,
     RecipeStatus,
     UploadStatus,
@@ -443,6 +444,37 @@ class LabRepo(_Repo):
             .values(revoked_at=now)
         )
         return result.rowcount or 0
+
+    async def usable(self, lab_id: str) -> t.Lab | None:
+        """The lab, unless it doesn't exist or was removed."""
+        lab = await self.get(lab_id)
+        return lab if lab is not None and lab.removed_at is None else None
+
+    async def active_exams(self, lab_id: str) -> list[str]:
+        """Exams still in use (not archived or cancelled) that include this lab."""
+        stmt = (
+            select(t.Exam.id)
+            .join(t.ExamLab, t.ExamLab.exam_id == t.Exam.id)
+            .where(
+                t.ExamLab.lab_id == lab_id,
+                t.Exam.archived_at.is_(None),
+                t.Exam.status != ExamStatus.CANCELLED,
+            )
+            .order_by(t.Exam.id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def has_history(self, lab_id: str) -> bool:
+        """Any exam or results ever mention this lab."""
+        in_exam = select(t.ExamLab.lab_id).where(t.ExamLab.lab_id == lab_id).limit(1)
+        results = select(t.ResultsFile.lab_id).where(t.ResultsFile.lab_id == lab_id).limit(1)
+        return (await self.session.scalar(in_exam)) is not None or (
+            await self.session.scalar(results)
+        ) is not None
+
+    async def delete(self, lab: t.Lab) -> None:
+        await self.session.delete(lab)
+        await self.session.flush()
 
     async def list_all(self) -> list[tuple[t.Lab, t.LabEnrollment | None]]:
         stmt = (

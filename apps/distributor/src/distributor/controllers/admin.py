@@ -89,7 +89,7 @@ class AdminController:
         return Overview(
             users=users,
             subjects=len(subjects),
-            labs_total=len(labs),
+            labs_total=sum(1 for lab, _ in labs if lab.removed_at is None),
             labs_enrolled=sum(1 for _, enrollment in labs if enrollment is not None),
             exams=exams,
             results=results,
@@ -229,7 +229,7 @@ class AdminController:
             ]
             for s, _, _ in subjects
         }
-        labs = await LabRepo(self.session).list_all()
+        labs = [row for row in await LabRepo(self.session).list_all() if row[0].removed_at is None]
         await end_read(self.session)
         return {"subjects": [s for s, _, _ in subjects], "recipes": recipes, "labs": labs}
 
@@ -257,7 +257,9 @@ class AdminController:
         source = await exams.get(exam.rerun_of) if exam.rerun_of else None
         in_exam = {lab_id for lab_id, _, _ in labs}
         other_labs = [
-            lab for lab, _ in await LabRepo(self.session).list_all() if lab.id not in in_exam
+            lab
+            for lab, _ in await LabRepo(self.session).list_all()
+            if lab.id not in in_exam and lab.removed_at is None
         ]
         await end_read(self.session)
         return {

@@ -6,9 +6,11 @@
 <div class="grid gap-lg lg:grid-cols-12">
   <section class="card lg:col-span-8" aria-labelledby="list-h">
     <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("lab_profile", cls="text-primary-container") }}Labs and their masters</h2></div>
-    {% if labs %}
+    {% set live = labs|rejectattr("0.removed_at")|list %}
+    {% set removed = labs|selectattr("0.removed_at")|list %}
+    {% if live %}
     <ul class="flex flex-col gap-sm">
-      {% for lab, enrollment in labs %}
+      {% for lab, enrollment in live %}
       <li class="panel-low flex flex-col gap-sm">
         <div class="flex flex-wrap items-center justify-between gap-sm">
           <div class="flex flex-wrap items-center gap-sm"><span class="badge badge-info">{{ lab.id }}</span><span class="font-semibold" dir="auto">{{ lab.name }}</span>{% if lab.location %}<span class="text-body-sm text-on-surface-variant" dir="auto">{{ icon("lab_profile") }} {{ lab.location }}</span>{% endif %}</div>
@@ -51,10 +53,24 @@
             <button type="submit" class="btn btn-primary md:col-span-2">{{ icon("verified") }}Enroll</button>
           </form></details>
         {% endif %}
+        <details class="relative self-end"><summary class="btn btn-secondary btn-sm list-none">{{ icon("close") }}Remove lab…</summary>
+          <form method="post" action="/admin/labs/{{ lab.id }}/remove" class="absolute end-0 z-20 mt-xs flex w-80 flex-col gap-sm rounded-lg border-2 border-danger bg-surface-lowest p-md shadow-raised">{{ csrf() }}
+            <p class="text-body-sm">Remove {{ lab.id }}? A lab never used in an exam is deleted. A lab with past exams is kept for their results but offered for no new exam, and its master can no longer sync. Not possible while an exam in use includes it.</p>
+            <button type="submit" class="btn btn-danger btn-sm">{{ icon("close") }}Remove lab</button>
+          </form></details>
       </li>
       {% endfor %}
     </ul>
     {% else %}<p class="text-body-md text-on-surface-variant">No labs yet. Add the first one.</p>{% endif %}
+    {% if removed %}
+    <h3 class="section-title mt-lg mb-sm">Removed labs</h3>
+    <ul class="flex flex-col gap-xs">
+      {% for lab, _ in removed %}
+      <li class="panel-low flex flex-wrap items-center justify-between gap-sm"><span class="flex flex-wrap items-center gap-sm"><span class="badge badge-neutral">{{ lab.id }}</span><span dir="auto">{{ lab.name }}</span><span class="text-body-sm text-on-surface-variant">removed {{ lab.removed_at|local("%Y-%m-%d") }}; kept for its past exams' results</span></span>
+        <form method="post" action="/admin/labs/{{ lab.id }}/restore">{{ csrf() }}<button type="submit" class="btn btn-secondary btn-sm">{{ icon("restart_alt") }}Restore</button></form></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
   </section>
   <section class="card lg:col-span-4" aria-labelledby="new-h">
     <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("add", cls="text-primary-container") }}Add a lab</h2></div>
