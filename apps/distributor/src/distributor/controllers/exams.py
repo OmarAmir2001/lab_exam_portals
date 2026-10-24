@@ -244,6 +244,61 @@ class ExamController:
                 labs=list(lab_ids),
             )
 
+    async def add_lab(self, exam_id: str, lab_id: str, actor: str) -> None:
+        """Add a lab before the exam is first published. Safe to repeat."""
+        async with self.session.begin():
+            exams = ExamRepo(self.session)
+            exam = await self._exam_for_lab_change(exams, exam_id)
+            if await LabRepo(self.session).get(lab_id) is None:
+                raise ExamError([f"no lab {lab_id!r}"])
+            if lab_id in await exams.lab_ids(exam_id):
+                return  # already there: nothing to do
+            await exams.add_lab(exam_id, lab_id)
+            exam.status = ExamStatus.DRAFT  # every lab needs a package: build again
+            await AuditRepo(self.session).record(
+                actor, AuditAction.EXAM_LAB_ADDED, exam_id=exam_id, lab=lab_id
+            )
+
+    async def remove_lab(
+        self, exam_id: str, lab_id: str, actor: str, *, confirmed: bool = True
+    ) -> int:
+        """Remove a lab (and its roster, waves, wave codes and package) before the exam is first
+        published. Returns how many students were on its roster."""
+        async with self.session.begin():
+            exams = ExamRepo(self.session)
+            exam = await self._exam_for_lab_change(exams, exam_id)
+            labs = await exams.lab_ids(exam_id)
+            if lab_id not in labs:
+                raise ExamError([f"lab {lab_id!r} is not part of exam {exam_id!r}"])
+            if len(labs) == 1:
+                raise ExamError(["an exam needs at least one lab: add another lab first"])
+            students = len(await exams.roster(exam_id, lab_id))
+            if students and not confirmed:
+                raise ExamError(
+                    [
+                        f"tick the box to confirm: {lab_id}'s roster ({students} students) "
+                        "is removed too"
+                    ]
+                )
+            await exams.remove_lab(exam_id, lab_id)
+            if exam.status is ExamStatus.BUILT:
+                exam.status = ExamStatus.DRAFT  # the remaining packages no longer match
+            await AuditRepo(self.session).record(
+                actor, AuditAction.EXAM_LAB_REMOVED, exam_id=exam_id, lab=lab_id, students=students
+            )
+        return students
+
+    async def _exam_for_lab_change(self, exams: ExamRepo, exam_id: str) -> t.Exam:
+        exam = await exams.get(exam_id, lock=True)
+        if exam is None:
+            raise ExamError([f"no exam {exam_id!r}"])
+        if exam.published_at is not None:
+            raise ExamError(
+                ["the exam was published, so labs may hold it: its labs can't change any more"]
+            )
+        await self._check_changeable(exam)
+        return exam
+
     async def import_roster(self, exam_id: str, lab_id: str, xlsx: bytes, actor: str) -> int:
         rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.import_limits)
         async with self.session.begin():

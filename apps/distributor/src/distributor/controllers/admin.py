@@ -247,11 +247,16 @@ class AdminController:
         results = await ResultsRepo(self.session).for_exam(exam_id)
         impact = await ExamLifecycle(self.session).impact_of(exam)
         retention = await RetentionController(self.session).read_policy()
+        in_exam = {lab_id for lab_id, _, _ in labs}
+        other_labs = [
+            lab for lab, _ in await LabRepo(self.session).list_all() if lab.id not in in_exam
+        ]
         await end_read(self.session)
         return {
             "exam": exam,
             "impact": impact,
             "retention": retention,
+            "other_labs": other_labs,
             "kept_until": kept_until(exam, retention),
             "now_utc": datetime.now(UTC),
             "subject": subject,

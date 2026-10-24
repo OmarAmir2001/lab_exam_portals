@@ -39,6 +39,13 @@
             {% if not l.enrolled %}<span class="badge badge-warn">{{ icon("warning") }}not enrolled</span>{% endif %}</div>
           {% if l.package %}{{ status_badge(l.package.status.value) }}<span class="font-mono text-label-sm text-on-surface-variant">package {{ l.package.id[:8] }} · {{ (l.package.size / 1024)|round(1) }} KB</span>{% else %}<span class="badge badge-neutral">no package yet</span>{% endif %}
         </div>
+        {% if exam.published_at is none and not impact.archived and exam.status.value != "cancelled" and labs|length > 1 %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/labs/{{ l.lab_id }}/remove" class="flex flex-wrap items-center gap-sm">
+          {{ csrf() }}
+          {% if l.students %}<label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>Also remove its roster ({{ l.students }} students) and wave codes</label>{% endif %}
+          <button class="btn btn-secondary btn-sm" type="submit" aria-label="Remove {{ l.lab_id }} from this exam">{{ icon("close") }}Remove {{ l.lab_id }}</button>
+        </form>
+        {% endif %}
         {% if exam.status.value != "published" %}
         <form method="post" action="/admin/exams/{{ exam.id }}/roster" enctype="multipart/form-data" class="flex flex-wrap items-end gap-sm">{{ csrf() }}<input type="hidden" name="lab_id" value="{{ l.lab_id }}">
           <div class="field min-w-64 flex-1"><label class="label" for="r-{{ l.lab_id }}">{{ "Replace" if l.students else "Import" }} roster (.xlsx: student_id, name, wave)</label><input class="input" id="r-{{ l.lab_id }}" name="roster" type="file" accept=".xlsx" required></div>
@@ -48,6 +55,18 @@
       </li>
       {% endfor %}
     </ul>
+    {% if exam.published_at is none and not impact.archived and exam.status.value != "cancelled" %}
+      {% if other_labs %}
+      <form method="post" action="/admin/exams/{{ exam.id }}/labs" class="mt-md flex flex-wrap items-end gap-sm border-t border-border pt-md">
+        {{ csrf() }}
+        <div class="field min-w-64 flex-1"><label class="label" for="add-lab">Add a lab</label>
+          <select class="input" id="add-lab" name="lab_id" required>{% for lab in other_labs %}<option value="{{ lab.id }}">{{ lab.id }}{% if lab.name %} · {{ lab.name }}{% endif %} · {{ lab.seat_count }} seats</option>{% endfor %}</select></div>
+        <button class="btn btn-secondary" type="submit">{{ icon("add") }}Add lab</button>
+      </form>
+      {% endif %}
+    {% else %}
+      <p class="help mt-sm">{{ icon("lock") }} The labs can't change after the exam is published.</p>
+    {% endif %}
     <p class="help mt-sm">Without a wave column, students are put into waves by student ID, filling each lab's seats. Importing again keeps codes already handed out.</p>
   </section>
 

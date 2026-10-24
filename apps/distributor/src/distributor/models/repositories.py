@@ -520,6 +520,12 @@ class ExamRepo(_Repo):
             pg_insert(t.ExamLab).values(exam_id=exam_id, lab_id=lab_id).on_conflict_do_nothing()
         )
 
+    async def remove_lab(self, exam_id: str, lab_id: str) -> None:
+        """Its waves, roster, wave codes and packages go with it (ON DELETE CASCADE)."""
+        await self.session.execute(
+            delete(t.ExamLab).where(t.ExamLab.exam_id == exam_id, t.ExamLab.lab_id == lab_id)
+        )
+
     async def lab_ids(self, exam_id: str) -> list[str]:
         stmt = (
             select(t.ExamLab.lab_id).where(t.ExamLab.exam_id == exam_id).order_by(t.ExamLab.lab_id)
