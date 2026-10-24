@@ -22,7 +22,7 @@ CAIRO = ZoneInfo("Africa/Cairo")
 
 
 def _plan(rows: list[dict]) -> bytes:
-    wb = load_workbook(io.BytesIO(build_plan_template()))
+    wb = load_workbook(io.BytesIO(build_plan_template(examples=False)))
     ws = wb["Exams"]
     for number, row in enumerate(rows, start=2):  # rows are pre-formatted: fill, don't append
         for col, name in enumerate(PLAN_COLUMNS, start=1):
@@ -171,14 +171,20 @@ def test_wave_times_and_the_package_window() -> None:
     assert until >= late[-1] + timedelta(minutes=60)  # waves running past midnight still fit
 
 
-def test_the_template_has_ten_explained_examples_that_read_cleanly_and_are_never_read() -> None:
-    from distributor.controllers.engine import EXAMPLE_SHEET, PLAN_EXAMPLES
+def test_a_new_plan_template_comes_filled_with_ten_examples_that_are_refused_as_they_are() -> None:
+    from distributor.controllers.engine import PLAN_EXAMPLES
 
     template = build_plan_template()
-    rows = list(load_workbook(io.BytesIO(template))[EXAMPLE_SHEET].iter_rows(values_only=True))
-    assert rows[0][-1] == "What this row shows" and len(rows) == 11
-    assert all(r[0] and r[-1] for r in rows[1:])
-    with pytest.raises(PlanError, match="no exams"):  # the examples are not the plan
+    ws = load_workbook(io.BytesIO(template))["Exams"]
+    rows = [r for r in ws.iter_rows(min_row=2, values_only=True) if any(r)]
+    assert len(rows) == 10
+    assert all(ws.cell(row=n, column=1).comment.text.startswith("EXAMPLE:") for n in range(2, 12))
+    with pytest.raises(PlanError) as caught:  # uploaded without replacing the examples
         parse_plan(template, ImportLimits())
-    parsed = parse_plan(_plan([row for row, _ in PLAN_EXAMPLES]), ImportLimits())
-    assert len(parsed) == 10  # copied to the Exams sheet, every example is a valid row
+    assert len(caught.value.problems) == 10
+    assert "row 2: this is the template's example" in caught.value.problems[0]
+
+    edited = [{**row, "title": "My " + row["title"]} for row, _ in PLAN_EXAMPLES]
+    assert len(parse_plan(_plan(edited), ImportLimits())) == 10  # each a valid row once edited
+    same_id_and_title = {**PLAN_EXAMPLES[0][0], "date": date(2026, 11, 15)}  # a real exam
+    assert len(parse_plan(_plan([same_id_and_title]), ImportLimits())) == 1

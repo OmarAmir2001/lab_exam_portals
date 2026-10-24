@@ -80,3 +80,4 @@ class IssueCode(StrEnum):
     IMAGE_UNUSED = "image_unused"
     NO_EXTRA_WORDS = "no_extra_words"
     NO_QUESTIONS = "no_questions"
+    EXAMPLE_ROW = "example_row"  # a template example left unchanged

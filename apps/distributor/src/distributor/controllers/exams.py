@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from distributor.controllers.banks import public_question
 from distributor.controllers.labs import enrollment_keys
 from distributor.controllers.marks import csv_safe
+from distributor.controllers.roster_template import is_example_student
 from distributor.enums import AuditAction, ExamStatus, RecipeStatus
 from distributor.models import tables as t
 from distributor.models.repositories import (
@@ -115,6 +116,12 @@ def parse_roster(xlsx: bytes, limits: ImportLimits) -> list[RosterRow]:
                 break
             row = _roster_row(number, values, problems)
             if row is None:
+                continue
+            if is_example_student(row.student_id, row.name, row.wave, row.password):
+                problems.append(
+                    f"row {number}: this is the template's example ({row.student_id}): write your "
+                    "student over it, or delete the row"
+                )
                 continue
             if row.student_id in seen:
                 problems.append(f"row {number}: student {row.student_id} is listed twice")

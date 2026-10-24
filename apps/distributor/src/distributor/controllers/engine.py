@@ -6,6 +6,7 @@ This part is pure (the plan file, splitting students, times); `ExamEngine` below
 """
 
 import asyncio
+import dataclasses
 import hashlib
 import io
 import math
@@ -109,10 +110,10 @@ INSTRUCTIONS = (
         "رفع الخطة نفسها مرة أخرى يتخطى الامتحانات الموجودة.",
     ),
     (
-        "The grey sheet 'Example exams' shows 10 filled rows and what each one shows. It is "
-        "never uploaded: fill the Exams sheet.",
-        "الورقة الرمادية 'Example exams' فيها 10 صفوف مملوءة مع شرح كل صف. لا تُرفع أبدًا: "
-        "املأ ورقة Exams.",
+        "Rows 2-11 of the Exams sheet are EXAMPLES (hover the first cell to see what each shows). "
+        "Overwrite them with your exams or delete them; an unchanged example is refused.",
+        "الصفوف 2-11 في ورقة Exams أمثلة (مرّر المؤشر على أول خلية لترى ما يوضحه الصف). اكتب "
+        "امتحاناتك فوقها أو احذفها؛ المثال الذي لم يتغير يُرفض.",
     ),
 )
 
@@ -146,7 +147,7 @@ class PlanRow:
 # ---- the template -----------------------------------------------------------------------------
 
 
-def build_plan_template() -> bytes:
+def build_plan_template(*, examples: bool = True) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = PLAN_SHEET
@@ -173,7 +174,8 @@ def build_plan_template() -> bytes:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
     help_ws["A1"].font = Font(bold=True)
 
-    _write_plan_examples(wb.create_sheet(EXAMPLE_SHEET))
+    if examples:
+        _write_plan_examples(ws)
 
     meta = wb.create_sheet(META_SHEET)
     meta.append(["format_version", PLAN_FORMAT_VERSION])
@@ -184,9 +186,8 @@ def build_plan_template() -> bytes:
     return out.getvalue()
 
 
-EXAMPLE_SHEET = "Example exams"
-EXPLANATION_HEADER = "What this row shows"
-# Ten filled rows, one lesson each. Never read as a plan (only the Exams sheet is).
+# Ten filled rows, one lesson each, in rows 2-11 of a new template's Exams sheet. A row left as
+# its example (same exam ID and title) is refused, so examples never become exams.
 PLAN_EXAMPLES: tuple[tuple[dict[str, Any], str], ...] = (
     (
         {
@@ -330,28 +331,27 @@ PLAN_EXAMPLES: tuple[tuple[dict[str, Any], str], ...] = (
 )
 
 
+def _example_rows() -> frozenset[PlanRow]:
+    """The examples as parsed rows (row number 0), to recognise one left exactly as it was."""
+    rows = set()
+    for values, _ in PLAN_EXAMPLES:
+        problems: list[str] = []
+        row = _plan_row(0, values, problems)
+        if row is None:  # a broken example is a bug: the template test catches it
+            raise RuntimeError(f"plan example {values.get('exam_id')}: {problems}")
+        rows.add(row)
+    return frozenset(rows)
+
+
 def _write_plan_examples(ws: Any) -> None:
-    ws.sheet_properties.tabColor = "94A3B8"
-    for col, (name, required, _) in enumerate(_COLUMNS, start=1):
-        cell = ws.cell(row=1, column=col, value=name)
-        cell.font = _HEADER_FONT
-        cell.fill = _REQUIRED_FILL if required else _OPTIONAL_FILL
-        ws.column_dimensions[cell.column_letter].width = 22 if name != "title" else 30
-    note = ws.cell(row=1, column=len(_COLUMNS) + 1, value=EXPLANATION_HEADER)
-    note.font, note.fill = _HEADER_FONT, _OPTIONAL_FILL
-    ws.column_dimensions[note.column_letter].width = 70
+    """The examples in the Exams sheet itself, each explained in a note on its first cell."""
     for number, (row, explanation) in enumerate(PLAN_EXAMPLES, start=2):
         for col, name in enumerate(PLAN_COLUMNS, start=1):
             cell = ws.cell(row=number, column=col, value=row.get(name))
-            if name == "date" and isinstance(row.get(name), date):
-                cell.number_format = "yyyy-mm-dd"
-            if name == "first_wave_start" and isinstance(row.get(name), time):
-                cell.number_format = "hh:mm"
             if isinstance(cell.value, str):
                 cell.data_type = "s"
-        cell = ws.cell(row=number, column=len(_COLUMNS) + 1, value=explanation)
-        cell.alignment = Alignment(wrap_text=True, vertical="top")
-    ws.freeze_panes = "A2"
+        note = f"EXAMPLE: {explanation} Overwrite or delete this row."
+        ws.cell(row=number, column=1).comment = Comment(note, "Momtahan")
 
 
 # ---- reading a plan ---------------------------------------------------------------------------
@@ -396,6 +396,12 @@ def parse_plan(xlsx: bytes, limits: ImportLimits) -> list[PlanRow]:
                 break
             row = _plan_row(number, values, problems)
             if row is None:
+                continue
+            if dataclasses.replace(row, row=0) in _EXAMPLE_ROWS:
+                problems.append(
+                    f"row {number}: this is the template's example ({row.exam_id}): write your "
+                    "exam over it, or delete the row"
+                )
                 continue
             if row.exam_id in seen:
                 problems.append(f"row {number}: exam {row.exam_id} is listed twice")
@@ -528,6 +534,9 @@ def _whole(value: Any) -> int | None:
     except ValueError:
         return None
     return int(number) if number.is_integer() else None
+
+
+_EXAMPLE_ROWS = _example_rows()
 
 
 # ---- splitting students and timing waves ------------------------------------------------------

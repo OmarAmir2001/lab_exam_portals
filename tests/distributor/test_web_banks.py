@@ -59,10 +59,12 @@ async def test_template_download_has_only_chosen_types(doctor) -> None:
         "Instructions",
         "MCQ",
         "Word bank",
-        "Example MCQ",
-        "Example Word bank",
         "_meta",
     ]
+    mcq_rows = load_workbook(io.BytesIO(response.content))["MCQ"].iter_rows(
+        min_row=2, values_only=True
+    )
+    assert len([r for r in mcq_rows if any(r)]) == 10  # filled with examples to overwrite
     assert (await doctor.client.get("/subjects/CS101/template.xlsx")).status_code == 400
 
 

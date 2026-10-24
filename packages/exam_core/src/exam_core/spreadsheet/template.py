@@ -18,7 +18,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from exam_core.enums import QuestionType
 from exam_core.questions.registry import REGISTRY, AuthoredQuestion
-from exam_core.spreadsheet.examples import EXAMPLE_PREFIX, EXAMPLES, EXPLANATION_HEADER
+from exam_core.spreadsheet.examples import EXAMPLES
 from exam_core.spreadsheet.spec import (
     COL_CHAPTER,
     COL_DIFFICULTY,
@@ -42,7 +42,6 @@ _HEADER_FONT = Font(bold=True, color="FFFFFF")
 _HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
 _REQUIRED_FILL = PatternFill("solid", fgColor="9C2B2B")
 _WRAP = Alignment(wrap_text=True, vertical="top")
-_EXAMPLE_FILL = PatternFill("solid", fgColor="475569")
 
 INSTRUCTIONS = [
     "How to fill this template / طريقة ملء القالب",
@@ -59,10 +58,10 @@ INSTRUCTIONS = [
     "   الاتجاه: rtl للعربية، ltr للإنجليزية، auto للتحديد التلقائي.",
     "6. Upload this .xlsx file (not CSV). You get one report listing every problem.",
     "   ارفع ملف ‎.xlsx‎ (وليس CSV). ستحصل على تقرير واحد بكل الأخطاء.",
-    "7. The grey 'Example ...' sheets show 10 filled rows each, with what every row shows.",
-    "   They are never uploaded: copy a row to the real sheet and change it if that helps.",
-    "   الأوراق الرمادية 'Example ...' فيها 10 صفوف مملوءة مع شرح كل صف. لا تُرفع أبدًا:",
-    "   انسخ صفًا إلى الورقة الحقيقية وعدّله إن أردت.",
+    "7. Rows 2-11 of each sheet are EXAMPLES (hover the first cell of a row to see what it shows).",
+    "   Overwrite them with your own questions or delete them. An unchanged example is refused.",
+    "   الصفوف 2-11 في كل ورقة أمثلة (مرّر المؤشر على أول خلية لترى ما يوضحه الصف).",
+    "   اكتب أسئلتك فوقها أو احذفها. المثال الذي لم يتغير يُرفض عند الرفع.",
     "",
     "Examples (do not fill questions on this sheet):",
 ]
@@ -193,6 +192,7 @@ def build_template(
     chapters: Sequence[int],
     existing: Sequence[tuple[AuthoredQuestion, str | None]] = (),
     include_ids: bool = True,
+    examples: bool = True,
 ) -> bytes:
     """A template for exactly `types`, optionally pre-filled with an existing bank to edit.
 
@@ -212,35 +212,26 @@ def build_template(
         ]
         if not include_ids:
             rows = [{**row, COL_ID: None} for row in rows]
-        write_sheet(
-            wb.create_sheet(REGISTRY[qtype].sheet.title), REGISTRY[qtype].sheet, chapters, rows
-        )
-    for qtype in ordered:
-        _write_examples(wb, qtype, chapters)
+        ws = wb.create_sheet(REGISTRY[qtype].sheet.title)
+        if not existing and examples:  # a blank template: show how to fill it
+            _write_examples(ws, qtype, chapters)
+        else:
+            write_sheet(ws, REGISTRY[qtype].sheet, chapters, rows)
     _write_meta(wb, subject, ordered)
     return save(wb)
 
 
-def _write_examples(wb: Workbook, qtype: QuestionType, chapters: Sequence[int]) -> None:
-    """A grey "Example ..." sheet: 10 filled rows and what each one shows. Never imported."""
+def _write_examples(ws: Worksheet, qtype: QuestionType, chapters: Sequence[int]) -> None:
+    """Rows 2-11: the 10 examples, each explained in a note on its first cell."""
     spec = REGISTRY[qtype].sheet
-    ws = wb.create_sheet(f"{EXAMPLE_PREFIX}{spec.title}")
-    ws.sheet_properties.tabColor = "94A3B8"
     own = list(chapters) or [1, 2, 3]
     rows = [
         {**row, COL_CHAPTER: own[(row[COL_CHAPTER] - 1) % len(own)]} for row, _ in EXAMPLES[qtype]
     ]
     write_sheet(ws, spec, chapters, rows)
-    column = len(spec.columns) + 1
-    header = ws.cell(row=1, column=column)
-    _set(header, EXPLANATION_HEADER)
-    header.font = _HEADER_FONT
-    header.fill = _EXAMPLE_FILL
-    ws.column_dimensions[get_column_letter(column)].width = 60
     for row_index, (_, explanation) in enumerate(EXAMPLES[qtype], start=2):
-        cell = ws.cell(row=row_index, column=column)
-        _set(cell, explanation)
-        cell.alignment = _WRAP
+        first = ws.cell(row=row_index, column=1)
+        first.comment = Comment(f"EXAMPLE: {explanation} Overwrite or delete this row.", "Momtahan")
     ws.freeze_panes = "A2"
 
 

@@ -1,15 +1,14 @@
-"""Ten filled example rows per question sheet, shown on "Example ..." sheets in every template.
-
-Each row teaches one thing (the explanation goes in an extra column). Example sheets are never
-read as questions. A test copies every example into a real sheet and uploads it: all must pass.
+"""Ten filled example rows per question sheet: a blank template comes with them in rows 2-11,
+each explained in a note on its first cell. The doctor overwrites or deletes them; a row still
+exactly as its example (every column but the chapter) is refused on upload, so examples never
+become questions. A test checks every example is a valid question once anything is changed.
 """
 
 from typing import Any
 
 from exam_core.enums import QuestionType
 
-EXAMPLE_PREFIX = "Example "
-EXPLANATION_HEADER = "What this row shows"
+EXAMPLE_PREFIX = "Example "  # sheets from older templates (examples on their own sheet): skipped
 EXAMPLE_IMAGE = "cpu_diagram.png"  # the one example that uses a picture
 
 # "chapter" here is 1, 2 or 3: the template maps it onto the subject's own chapters.
@@ -393,3 +392,34 @@ EXAMPLES: dict[QuestionType, list[Example]] = {
     QuestionType.TRUE_FALSE: TRUE_FALSE,
     QuestionType.WORD_BANK: WORD_BANK,
 }
+
+# The column holding each row's main text (used by tests and by the help text).
+TEXT_COLUMN = {
+    QuestionType.MCQ: "question",
+    QuestionType.TRUE_FALSE: "statement",
+    QuestionType.WORD_BANK: "sentence",
+}
+_IGNORED = frozenset({"chapter", "id"})  # chapters are mapped onto the subject's own
+
+
+def _norm(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def _key(values: dict[str, Any]) -> frozenset[tuple[str, str]]:
+    return frozenset(
+        (k, _norm(v)) for k, v in values.items() if k not in _IGNORED and _norm(v) != ""
+    )
+
+
+_EXAMPLE_KEYS = {qtype: frozenset(_key(row) for row, _ in rows) for qtype, rows in EXAMPLES.items()}
+
+
+def is_example_row(qtype: QuestionType, values: dict[str, Any]) -> bool:
+    """The row is still exactly one of the template's examples (every column but the chapter).
+    Changing any detail makes it the doctor's own question."""
+    return _key(values) in _EXAMPLE_KEYS[qtype]

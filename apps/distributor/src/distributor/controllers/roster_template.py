@@ -1,6 +1,7 @@
 """The roster template a coordinator fills for one lab of one exam: the Roster sheet (read by
-`parse_roster`, which reads only the first sheet), bilingual instructions, and 10 explained
-example rows on a grey sheet that is never read."""
+`parse_roster`, which reads only the first sheet) comes with 10 example students in rows 2-11,
+each explained in a note; bilingual instructions. An example left unchanged is refused on import
+(`is_example_student`), so made-up students never reach a roster."""
 
 import io
 from typing import Any
@@ -12,8 +13,6 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 ROSTER_TEMPLATE_FORMAT_VERSION = 1
 ROSTER_SHEET = "Roster"
-EXAMPLE_SHEET = "Example roster"
-EXPLANATION_HEADER = "What this row shows"
 TEMPLATE_ROWS = 2000
 
 _COLUMNS: tuple[tuple[str, bool, str, int], ...] = (
@@ -89,10 +88,11 @@ INSTRUCTIONS = (
     ),
     ("", ""),
     (
-        "The grey sheet 'Example roster' shows 10 filled rows and what each one shows. It is never "
-        "uploaded: fill the Roster sheet.",
-        "الورقة الرمادية 'Example roster' فيها 10 صفوف مملوءة مع شرح كل صف. لا تُرفع أبدًا: "
-        "املأ ورقة Roster.",
+        "Rows 2-11 of the Roster sheet are EXAMPLES (hover the first cell to see what each "
+        "shows). Overwrite them with your students or delete them; an unchanged example is "
+        "refused.",
+        "الصفوف 2-11 في ورقة Roster أمثلة (مرّر المؤشر على أول خلية لترى ما يوضحه الصف). اكتب "
+        "طلابك فوقها أو احذفها؛ المثال الذي لم يتغير يُرفض.",
     ),
     (
         "Upload: Admin console > Exams > the exam > Roster, choose the lab, then the file.",
@@ -119,68 +119,74 @@ INSTRUCTIONS = (
     ),
 )
 
-# Ten made-up students. All have a wave, because a roster gives waves to everyone or no one.
+# Ten made-up students (IDs from 2099, so no real roster matches them). All have a wave,
+# because a roster gives waves to everyone or no one.
 ROSTER_EXAMPLES: tuple[tuple[dict[str, Any], str], ...] = (
     (
-        {"student_id": "2026001", "name": "سارة أحمد", "wave": 1},
+        {"student_id": "2099001", "name": "سارة أحمد", "wave": 1},
         "An Arabic name. No password: Momtahan generates one for this exam.",
     ),
-    ({"student_id": "2026002", "name": "Omar Hassan", "wave": 1}, "An English name, same wave."),
+    ({"student_id": "2099002", "name": "Omar Hassan", "wave": 1}, "An English name, same wave."),
     (
-        {"student_id": "0026003", "name": "مريم علي", "wave": 1},
+        {"student_id": "0099003", "name": "مريم علي", "wave": 1},
         "An ID with leading zeros: the column is text, so the zeros stay.",
     ),
     (
-        {"student_id": "2026004", "name": "Youssef Ibrahim", "wave": 1, "password": "Sun-Flower 7"},
+        {"student_id": "2099004", "name": "Youssef Ibrahim", "wave": 1, "password": "Sun-Flower 7"},
         "A password you already have for this student: used exactly as typed (case, spaces).",
     ),
     (
-        {"student_id": "CS-2026-005", "name": "Nour El-Din Mahmoud", "wave": 1},
+        {"student_id": "CS-2099-005", "name": "Nour El-Din Mahmoud", "wave": 1},
         "IDs may contain letters, - and _.",
     ),
     (
-        {"student_id": "2026006", "name": "ليلى حسن", "wave": 2},
+        {"student_id": "2099006", "name": "ليلى حسن", "wave": 2},
         "Wave 2: these students start after wave 1 finishes.",
     ),
     (
-        {"student_id": "2026007", "name": "Karim Adel", "wave": 2, "password": "k4rim-2026"},
+        {"student_id": "2099007", "name": "Karim Adel", "wave": 2, "password": "k4rim-2026"},
         "Another provided password; others in the file can still be empty.",
     ),
     (
-        {"student_id": "2026008", "name": "منى سعيد", "wave": 2},
+        {"student_id": "2099008", "name": "منى سعيد", "wave": 2},
         "Rows can be in any order; waves are what matters.",
     ),
     (
-        {"student_id": "2026009", "name": "Hassan Farouk", "wave": 2},
+        {"student_id": "2099009", "name": "Hassan Farouk", "wave": 2},
         "Each wave at most the lab's working PCs (the upload says if a wave is too big).",
     ),
     (
-        {"student_id": "2026010", "name": "Ahmed Mostafa", "wave": 3},
+        {"student_id": "2099010", "name": "Ahmed Mostafa", "wave": 3},
         "A last, smaller wave is fine.",
     ),
 )
 
 
-def _headers(ws: Any, explained: bool) -> None:
+def _headers(ws: Any) -> None:
     for col, (name, required, help_text, width) in enumerate(_COLUMNS, start=1):
         cell = ws.cell(row=1, column=col, value=name)
         cell.font = _HEADER_FONT
         cell.fill = _REQUIRED_FILL if required else _OPTIONAL_FILL
-        if not explained:
-            cell.comment = Comment(help_text, "Momtahan")
+        cell.comment = Comment(help_text, "Momtahan")
         ws.column_dimensions[cell.column_letter].width = width
-    if explained:
-        cell = ws.cell(row=1, column=len(_COLUMNS) + 1, value=EXPLANATION_HEADER)
-        cell.font, cell.fill = _HEADER_FONT, _OPTIONAL_FILL
-        ws.column_dimensions[cell.column_letter].width = 70
     ws.freeze_panes = "A2"
 
 
-def build_roster_template() -> bytes:
+_EXAMPLE_KEYS = frozenset(
+    (row["student_id"], row["name"], row["wave"], row.get("password")) for row, _ in ROSTER_EXAMPLES
+)
+
+
+def is_example_student(student_id: str, name: str, wave: int | None, password: str | None) -> bool:
+    """A template example left exactly as it was (every column); any change makes it real."""
+    return (student_id, name, wave, password) in _EXAMPLE_KEYS
+
+
+def build_roster_template(*, examples: bool = True) -> bytes:
     wb = Workbook()
     roster = wb.active
     roster.title = ROSTER_SHEET
-    _headers(roster, explained=False)
+    _headers(roster)
     for row in range(2, TEMPLATE_ROWS + 2):
         roster.cell(row=row, column=1).number_format = "@"
         roster.cell(row=row, column=4).number_format = "@"
@@ -206,16 +212,14 @@ def build_roster_template() -> bytes:
             cell.alignment = _WRAP
     help_ws["A1"].font = Font(bold=True)
 
-    examples = wb.create_sheet(EXAMPLE_SHEET)
-    examples.sheet_properties.tabColor = "94A3B8"
-    _headers(examples, explained=True)
-    for number, (row, explanation) in enumerate(ROSTER_EXAMPLES, start=2):
-        for col, (name, *_rest) in enumerate(_COLUMNS, start=1):
-            cell = examples.cell(row=number, column=col, value=row.get(name))
-            if isinstance(cell.value, str):
-                cell.data_type = "s"
-                cell.number_format = "@"
-        examples.cell(row=number, column=len(_COLUMNS) + 1, value=explanation).alignment = _WRAP
+    if examples:
+        for number, (row, explanation) in enumerate(ROSTER_EXAMPLES, start=2):
+            for col, (name, *_rest) in enumerate(_COLUMNS, start=1):
+                cell = roster.cell(row=number, column=col, value=row.get(name))
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+            note = f"EXAMPLE: {explanation} Overwrite or delete this row."
+            roster.cell(row=number, column=1).comment = Comment(note, "Momtahan")
 
     meta = wb.create_sheet("_meta")
     meta.append(["format_version", ROSTER_TEMPLATE_FORMAT_VERSION])
