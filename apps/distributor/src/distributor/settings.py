@@ -3,12 +3,15 @@
 import ipaddress
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from exam_core.limits import ImportLimits
 from exam_core.wavecode import KdfParams
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from distributor.enums import RosterSourceKind
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -82,7 +85,28 @@ class Settings(DatabaseSettings):
     SYNC_RATE_LIMIT_PER_MINUTE: int = Field(60, gt=0)
     RESULTS_MAX_BYTES: int = Field(20 * 1024 * 1024, gt=0)
 
+    # --- the exam engine's roster source (docs/ROSTER_API.md) -----------------------------
+    # none: rosters are uploaded by hand; simulated: synthetic students (demo, never a real exam);
+    # http: the institute's roster API.
+    ROSTER_SOURCE: RosterSourceKind = RosterSourceKind.NONE
+    ROSTER_API_URL: str | None = None  # e.g. https://sis.example.edu/api/roster/v1
+    ROSTER_API_TOKEN: SecretStr | None = None
+    ROSTER_API_TIMEOUT_SECONDS: float = Field(20, gt=0, le=120)
+    ROSTER_SIMULATED_STUDENTS: int = Field(60, ge=1, le=2000)  # per course
+
     model_config = _ENV
+
+    @model_validator(mode="after")
+    def _roster_api(self) -> "Settings":
+        if self.ROSTER_SOURCE is RosterSourceKind.HTTP:
+            token = self.ROSTER_API_TOKEN.get_secret_value() if self.ROSTER_API_TOKEN else ""
+            if not self.ROSTER_API_URL or not token:
+                raise ValueError("ROSTER_SOURCE=http needs ROSTER_API_URL and ROSTER_API_TOKEN")
+            url = urlsplit(self.ROSTER_API_URL)
+            local = url.hostname in ("127.0.0.1", "localhost", "::1")
+            if url.scheme != "https" and not (url.scheme == "http" and local):
+                raise ValueError("ROSTER_API_URL must be https:// (students' data travels on it)")
+        return self
 
     @field_validator(
         "DISTRIBUTOR_KEYS_PATH", "SYNC_TLS_CERT", "SYNC_TLS_KEY", "SYNC_TLS_CA", "SYNC_TLS_CRL"

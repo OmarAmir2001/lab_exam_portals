@@ -91,6 +91,29 @@ past exams is kept for their results, offered for no new exam, and its master ca
 the lab. **People:** add doctors and coordinators; *Remove access* signs a person out and takes
 them off their subjects, keeping their history.
 
+## Exam engine (Admin console → Exam engine)
+
+Create many exams from one spreadsheet. Download the plan template, fill one row per exam
+(exam ID, subject, recipe, title, date, first wave start, duration, labs; optional wave gap,
+course code and term), and upload it. The engine checks every row first and creates nothing
+until you press **Create and build**:
+
+- students come from the **roster source** for the row's course (`DISTRIBUTOR_ROSTER_SOURCE`:
+  `http` = the institute's roster API, contract in [docs/ROSTER_API.md](../../docs/ROSTER_API.md);
+  `simulated` = synthetic `SIM-` students for trying it; `none` = upload rosters by hand);
+- they are split over the row's labs by **working PCs**, in as few waves as possible, each lab's
+  waves even; wave *n* starts at `first_wave_start + (n-1) × wave_gap` (local time);
+- a row has a problem (nothing is created) if its subject, recipe or labs are unknown, a lab's
+  master isn't enrolled, the roster source fails, or a lab is already booked for another timed
+  exam then; students in two overlapping exams are a warning;
+- each exam gets its rosters, wave times, passwords and built packages; **it is not published**.
+  Review each exam and publish it from its page.
+
+Running the same plan again skips exams that exist, so a failure part-way is fixed by running
+again. A failed build leaves that exam as a draft (the report says so). **Download the schedule**
+gives who sits where and when (a Waves and a Students sheet; no passwords or codes). The plan
+file holds exam definitions only; it is kept with its check and run reports (audited).
+
 ## Student exam passwords
 
 Students sign in at any lab PC with their student ID and an exam password. A roster's optional

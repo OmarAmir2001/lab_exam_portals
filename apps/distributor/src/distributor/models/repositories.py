@@ -597,15 +597,17 @@ class ExamRepo(_Repo):
         waves: Sequence[tuple[int, str]],
         entries: Sequence[tuple[str, str, int]],
         credentials: dict[str, tuple[str, str | None]] | None = None,
+        starts: dict[int, datetime] | None = None,
     ) -> None:
-        """Atomic inside the caller's transaction: old waves and roster go, new ones arrive."""
+        """Atomic inside the caller's transaction: old waves and roster go, new ones arrive. A
+        wave keeps its code and times unless new times are given."""
         await self.session.execute(
             delete(t.RosterEntry).where(
                 t.RosterEntry.exam_id == exam_id, t.RosterEntry.lab_id == lab_id
             )
         )
-        existing_codes = {
-            w.number: w.wave_code
+        existing = {
+            w.number: (w.wave_code, w.scheduled_start, w.cutoff)
             for w in (
                 await self.session.scalars(
                     select(t.ExamWave).where(
@@ -618,12 +620,15 @@ class ExamRepo(_Repo):
             delete(t.ExamWave).where(t.ExamWave.exam_id == exam_id, t.ExamWave.lab_id == lab_id)
         )
         for number, new_code in waves:  # keep a code already handed out for the same wave
+            code, start, cutoff = existing.get(number, (new_code, None, None))
             self.session.add(
                 t.ExamWave(
                     exam_id=exam_id,
                     lab_id=lab_id,
                     number=number,
-                    wave_code=existing_codes.get(number, new_code),
+                    wave_code=code,
+                    scheduled_start=starts.get(number) if starts is not None else start,
+                    cutoff=cutoff,
                 )
             )
         await self.session.flush()
@@ -653,6 +658,20 @@ class ExamRepo(_Repo):
             t.RosterEntry.student_id.in_(set(student_ids)),
         )
         return set((await self.session.scalars(stmt)).all())
+
+    async def scheduled_in_lab(self, lab_id: str) -> list[tuple[str, datetime, int]]:
+        """(exam, wave start, duration seconds) for timed waves of exams still in use in a lab."""
+        stmt = (
+            select(t.ExamWave.exam_id, t.ExamWave.scheduled_start, t.Exam.duration_seconds)
+            .join(t.Exam, t.Exam.id == t.ExamWave.exam_id)
+            .where(
+                t.ExamWave.lab_id == lab_id,
+                t.ExamWave.scheduled_start.is_not(None),
+                t.Exam.archived_at.is_(None),
+                t.Exam.status != ExamStatus.CANCELLED,
+            )
+        )
+        return [(r[0], r[1], r[2]) for r in (await self.session.execute(stmt)).all()]
 
     async def waves(self, exam_id: str, lab_id: str) -> list[t.ExamWave]:
         stmt = (

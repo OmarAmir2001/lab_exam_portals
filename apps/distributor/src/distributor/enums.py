@@ -43,6 +43,8 @@ class AuditAction(StrEnum):
     LAB_REVOKED = "lab_revoked"
     LAB_REMOVED = "lab_removed"
     LAB_RESTORED = "lab_restored"
+    EXAM_PLAN_UPLOADED = "exam_plan_uploaded"
+    EXAM_PLAN_APPLIED = "exam_plan_applied"
     ROSTER_IMPORTED = "roster_imported"
     PACKAGES_BUILT = "packages_built"
     PACKAGES_PUBLISHED = "packages_published"
@@ -73,3 +75,11 @@ class AuditAction(StrEnum):
     EXAM_LAB_REMOVED = "exam_lab_removed"
     EXAM_UPDATED = "exam_updated"
     STUDENT_PASSWORDS_VIEWED = "student_passwords_viewed"
+
+
+class RosterSourceKind(StrEnum):
+    """Where the exam engine gets course rosters (settings: ROSTER_SOURCE)."""
+
+    NONE = "none"  # rosters are uploaded by hand
+    SIMULATED = "simulated"  # synthetic students: demos only, never a real exam
+    HTTP = "http"  # the institute's roster API (docs/ROSTER_API.md)

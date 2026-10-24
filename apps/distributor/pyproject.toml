@@ -14,6 +14,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "python-multipart>=0.0.32",
     "pydantic-settings>=2.16.1",
+    "httpx>=0.28.1",  # the roster API client
 ]
 
 [project.scripts]

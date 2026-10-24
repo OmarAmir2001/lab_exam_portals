@@ -54,6 +54,8 @@ DONE = {
     "lab_enrolled": "Lab enrolled: its master can now sync.",
     "lab_already": "These keys were already enrolled for this lab.",
     "lab_revoked": "Enrollment revoked. Also revoke the lab's TLS certificate with exam-tools.",
+    "plan_checked": "Plan checked. Nothing is created until you press Create and build.",
+    "plan_applied": "Done. Review each exam, then publish it from its page.",
     "lab_deleted": "Lab removed. It had no exams, so nothing else changed.",
     "lab_retired": "Lab removed. Past exams and results keep it; its master can no longer sync.",
     "lab_restored": "Lab restored. Enroll its master again before using it in an exam.",

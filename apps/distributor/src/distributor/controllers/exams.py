@@ -504,6 +504,20 @@ class ExamController:
 
     async def import_roster(self, exam_id: str, lab_id: str, xlsx: bytes, actor: str) -> int:
         rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.import_limits)
+        return await self.set_roster(exam_id, lab_id, rows, actor)
+
+    async def set_roster(
+        self,
+        exam_id: str,
+        lab_id: str,
+        rows: Sequence[RosterRow],
+        actor: str,
+        *,
+        starts: dict[int, datetime] | None = None,
+        source: str = "file",
+    ) -> int:
+        """Replace a lab's roster (from a file or the exam engine). Students keep passwords and
+        waves keep codes already handed out; `starts` sets the waves' times."""
         keep = await ExamRepo(self.session).credentials(exam_id, lab_id)
         await end_read(self.session)
         credentials = await asyncio.to_thread(
@@ -531,6 +545,7 @@ class ExamController:
                 [(n, generate_wave_code()) for n in wave_numbers],
                 entries,
                 credentials,
+                starts,
             )
             exam.status = ExamStatus.DRAFT  # packages must be rebuilt
             await AuditRepo(self.session).record(
@@ -540,6 +555,7 @@ class ExamController:
                 lab_id=lab_id,
                 students=len(entries),
                 waves=len(wave_numbers),
+                source=source,
             )
         return len(entries)
 

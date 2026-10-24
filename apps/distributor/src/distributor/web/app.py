@@ -23,6 +23,7 @@ from distributor.web import (
     health,
     routes_admin,
     routes_auth,
+    routes_engine,
     routes_recipes,
     routes_results,
     routes_subjects,
@@ -134,11 +135,17 @@ def create_web_app(settings: Settings) -> FastAPI:
     app.include_router(routes_subjects.router)
     app.include_router(routes_recipes.router)
     app.include_router(routes_admin.router)
+    app.include_router(routes_engine.router)
     app.include_router(routes_results.router)
     zone = settings.zone
-    templates.env.filters["local"] = lambda dt, fmt="%Y-%m-%d %H:%M": (
-        dt.astimezone(zone).strftime(fmt) if dt is not None else ""
-    )
+
+    def local(dt: datetime | str | None, fmt: str = "%Y-%m-%d %H:%M") -> str:
+        """A time in the institute's zone; also takes the ISO strings stored in reports."""
+        if isinstance(dt, str):
+            dt = datetime.fromisoformat(dt)
+        return dt.astimezone(zone).strftime(fmt) if dt is not None else ""
+
+    templates.env.filters["local"] = local
     templates.env.globals["timezone_name"] = settings.TIMEZONE
 
     @app.exception_handler(LoginRequired)

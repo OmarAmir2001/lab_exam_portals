@@ -1,0 +1,11 @@
+{# Shared pieces of the exam engine pages. #}
+{% from "_ui.html" import icon, alert with context %}
+{% macro source_note(source) -%}
+{% if source.kind == "http" %}
+  {{ alert("ok", "The institute's roster API: " ~ source.url) }}
+{% elif source.kind == "simulated" %}
+  {{ alert("warn", "Simulated: synthetic students (IDs start with SIM-), " ~ source.simulated_size ~ " per course. For trying the engine only, never for a real exam.") }}
+{% else %}
+  {{ alert("warn", "No roster source is set up, so the engine can't fetch students. Set DISTRIBUTOR_ROSTER_SOURCE on the server (docs/ROSTER_API.md). Until then, upload rosters on each exam's page.") }}
+{% endif %}
+{%- endmacro %}
