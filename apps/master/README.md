@@ -43,6 +43,9 @@ key isn't a distributor key, or SQLite is older than 3.37.
    PC within `SIGN_IN_LOCK_MINUTES`; the lock ends on its own. A student without a password, or
    locked out, is **checked in** by the proctor instead: type or scan the student ID (a free seat,
    or the one you type). Checking in the same student again changes nothing.
+   **The master never shows or downloads students' passwords:** it holds only their hashes
+   (from the package). A student who forgot theirs is checked in by the proctor; only the
+   coordinator can download passwords, on the distributor.
 4. Students press Start. Each gets their own paper; their own 15 minutes count from Start, capped
    by the wave's cutoff (opening time + duration + `LATE_START_MINUTES`, unless the package sets it).
 5. **Close the wave** when everyone has started (no more starts). Students already writing finish their own time.

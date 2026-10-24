@@ -84,3 +84,40 @@ async def test_guessing_is_stopped_and_the_proctor_can_still_check_in(env, wave_
     assert (code, body["signal"]) == (429, "too_many_attempts")
     package_id, _ = wave_open
     await ExamService(env.runtime).check_in(package_id, "s2", 3)  # the proctor overrides
+
+
+async def test_the_master_never_shows_or_sends_students_passwords(env, wave_open) -> None:
+    """The master holds only password hashes (from the package) and offers no way to see or
+    download them: not on the proctor screen, not to PCs, not in the results it sends back."""
+    import json
+
+    from exam_core.results import open_results
+    from master.models.repositories import OutboxRepo
+    from master.web.admin_app import create_admin_app
+
+    from tests.master.conftest import DISTRIBUTOR, LAB, PROCTOR
+
+    package_id, _ = wave_open
+    leaks = ("$argon2id", "password_hash", *PASSWORDS.values())
+    await _sign_in(env, 1, "s1", PASSWORDS["s1"])
+
+    admin = client_for(create_admin_app(env.runtime), PROCTOR)
+    for path in ("/", "/pcs", f"/live/{package_id}/1", f"/?w={package_id}:1"):
+        page = await admin.get(path)
+        assert page.status_code == 200, path
+        assert not any(leak in page.text for leak in leaks), path
+        assert "password" not in page.text.lower(), path  # nothing about them at all
+    status = (await _pc(env, 1).get("/api/portal/status")).text
+    assert not any(leak in status for leak in leaks)
+
+    exam = ExamService(env.runtime)
+    await _pc(env, 1).post("/api/portal/submit")
+    await exam.close_wave(package_id, 1)
+    results_id = await exam.seal_wave(package_id, 1)
+    async with env.runtime.db.reader() as session:
+        sealed = (await OutboxRepo(session).get(results_id)).data
+    _, opened = open_results(
+        sealed, lab_key=LAB.public(), distributor_keys=DISTRIBUTOR, max_bytes=10_000_000
+    )
+    payload = json.dumps(opened.model_dump(mode="json"))
+    assert not any(leak in payload for leak in leaks)

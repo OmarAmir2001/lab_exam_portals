@@ -40,6 +40,7 @@ Result key: **Held** = the attempt failed as it should. **Pending** = not yet at
 | S27 | Guess a student's exam password at a PC (one ID many passwords, or one PC many IDs) | Held: locked out after a few tries per ID and per PC; unknown ID and wrong password look the same | `tests/master/test_sign_in.py::test_guessing_is_stopped_and_the_proctor_can_still_check_in`, `::test_wrong_password_unknown_id_and_bad_id_look_the_same` |
 | S28 | Sign in as a student already writing at another PC, or take a PC someone is using | Held: refused (`already_signed_in`, `seat_taken`) | `test_sign_in.py::test_one_student_one_pc` |
 | S29 | Read students' passwords from a package or the distributor's logs | Held: packages carry Argon2id hashes only; passwords from the roster source are never stored readable; the coordinator's download is password-checked and audited | `tests/distributor/test_exams_packages.py::test_students_get_exam_passwords_that_travel_only_as_hashes` |
+| S30 | Get students' passwords from the lab master (proctor screen, portal, results file) | Held: the master has only hashes and offers no page, download or field for them | `tests/master/test_sign_in.py::test_the_master_never_shows_or_sends_students_passwords` |
 | S26 | The kiosk loads anything from the internet | Held: no external URL in the built kiosk (checked at every build); CSP `'self'` only | `apps/kiosk/scripts/verify-build.mjs`; headless browser run (no request off the master) |
 
 ## PC side (pending the one-PC trial)
