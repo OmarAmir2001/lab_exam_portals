@@ -165,7 +165,45 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(func=_cmd_sample_bank)
 
+    p = sub.add_parser(
+        "simulate-students",
+        help="many student PCs writing at once against a master (load and end-to-end check)",
+    )
+    p.add_argument(
+        "--portal", required=True, help="the master's portal URL, e.g. http://10.0.0.5:8443"
+    )
+    p.add_argument("--lab-config", required=True, type=Path, help="the lab's lab.yaml (seat -> PC)")
+    p.add_argument("--seats", help="only these seats, e.g. 1-24 (default: every seat)")
+    p.add_argument("--abandon", type=int, default=0, help="how many walk away without submitting")
+    p.add_argument("--seed", type=int, default=2026)
+    p.set_defaults(func=_cmd_simulate)
+
     return parser
+
+
+def _cmd_simulate(args: argparse.Namespace) -> None:
+    import asyncio
+
+    import yaml
+
+    from exam_tools import simulate
+
+    config = yaml.safe_load(args.lab_config.read_text(encoding="utf-8"))
+    pcs = {int(seat): str(address) for seat, address in config["seats"].items()}
+    if args.seats:
+        low, _, high = args.seats.partition("-")
+        wanted = range(int(low), int(high or low) + 1)
+        pcs = {seat: pc for seat, pc in pcs.items() if seat in wanted}
+    if not pcs:
+        raise ToolError("no seats to simulate")
+    print(
+        f"simulating {len(pcs)} PCs against {args.portal}: the proctor must have opened the wave "
+        "and checked students in on these seats"
+    )
+    runs = asyncio.run(simulate.simulate(args.portal, pcs, abandon=args.abandon, seed=args.seed))
+    print(simulate.report(runs))
+    if any(not r.ok for r in runs):
+        raise ToolError("some simulated students hit problems (see above)")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

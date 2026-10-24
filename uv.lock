@@ -417,14 +417,18 @@ source = { editable = "tools" }
 dependencies = [
     { name = "cryptography" },
     { name = "exam-core" },
+    { name = "httpx" },
     { name = "pydantic-settings" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "exam-core", editable = "packages/exam_core" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pydantic-settings", specifier = ">=2.16.1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
 [[package]]
