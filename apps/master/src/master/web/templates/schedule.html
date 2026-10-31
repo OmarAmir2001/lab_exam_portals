@@ -1,0 +1,45 @@
+{% extends "_layout.html" %}
+{% set page = "schedule" %}
+{% from "_ui.html" import icon, wave_badge %}
+{% block title %}Schedule{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-xs">
+  <h1 class="page-title">Schedule</h1>
+  <p class="text-body-sm text-on-surface-variant">Every wave this master has, by day ({{ timezone_name }}). Go to a wave to run it.</p>
+</div>
+{% set past = days|selectattr("past")|list %}
+{% if not days %}
+<section class="card"><p class="text-body-md text-on-surface-variant">No exam package has arrived yet. See <a class="text-secondary" href="/system">Link &amp; backup</a>.</p></section>
+{% endif %}
+{% if days and not days|selectattr("today")|list %}
+<section class="card"><h2 class="section-title">Today · {{ now|local("%a %d %b") }}</h2><p class="mt-xs text-body-md text-on-surface-variant">No waves today.</p></section>
+{% endif %}
+{% macro day_table(d) %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Waves on {{ d.label }}">
+<table class="table">
+  <thead><tr><th scope="col">Time</th><th scope="col">Exam</th><th scope="col" class="num">Wave</th><th scope="col">State</th><th scope="col" class="num">Students</th><th scope="col"><span class="sr-only">Go to</span></th></tr></thead>
+  <tbody>{% for i in d.entries %}{% set wv = i.wave %}
+    <tr {% if wv.wave.state.value in ("open", "closing") %}class="bg-primary-fixed/40"{% endif %}>
+      <td class="tnum">{{ i.time or "–" }}</td>
+      <td><span class="font-semibold" dir="auto">{{ i.exam.meta.exam_title }}</span> <span class="text-body-sm text-on-surface-variant">{{ i.exam.meta.subject }}</span></td>
+      <td class="num">{{ wv.wave.number }}</td>
+      <td>{{ wave_badge(wv.wave.state.value) }}</td>
+      <td class="num">{{ wv.roster|length }}</td>
+      <td class="text-end"><a class="btn {{ 'btn-primary' if wv.wave.state.value in ('open', 'closing') else 'btn-secondary' }} btn-sm" href="/?w={{ i.exam.package.package_id }}:{{ wv.wave.number }}">Go to wave{{ icon("arrow_forward", cls="icon-directional") }}</a></td>
+    </tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+{% for d in days if not d.past %}
+<section class="card" aria-labelledby="day-{{ loop.index }}">
+  <h2 id="day-{{ loop.index }}" class="section-title mb-sm">{{ d.label }}</h2>
+  {{ day_table(d) }}
+</section>
+{% endfor %}
+{% if past %}
+<details class="card">
+  <summary class="section-title cursor-pointer">Earlier days ({{ past|map(attribute="entries")|map("length")|sum }} finished waves)</summary>
+  {% for d in past %}<h3 class="mt-md mb-xs font-label text-label-lg">{{ d.label }}</h3>{{ day_table(d) }}{% endfor %}
+</details>
+{% endif %}
+{% endblock %}

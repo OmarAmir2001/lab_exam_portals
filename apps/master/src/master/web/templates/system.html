@@ -1,0 +1,34 @@
+{% extends "_layout.html" %}
+{% set page = "system" %}
+{% from "_ui.html" import icon, alert %}
+{% block title %}Link &amp; backup{% endblock %}
+{% block content %}
+{% set sync = runtime.sync %}
+<div class="flex flex-col gap-xs">
+  <h1 class="page-title">Link &amp; backup</h1>
+  <p class="text-body-sm text-on-surface-variant">This master downloads exam packages and sends sealed results over its link to the distributor. Exams never need the link while they run.</p>
+</div>
+<div class="grid gap-lg lg:grid-cols-2">
+      <section class="card" aria-labelledby="sync-h">
+        <div class="card-header"><h2 id="sync-h" class="section-title flex items-center gap-xs">{{ icon("cloud_sync", cls="text-primary-container") }}Distributor link</h2>
+          <form method="post" action="/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-sm">{{ icon("sync") }}Sync now</button></form></div>
+        <dl class="grid grid-cols-2 gap-xs text-body-sm">
+          <dt class="text-on-surface-variant">Last attempt</dt><dd class="tnum">{{ sync.last_attempt_at|local("%H:%M:%S") if sync.last_attempt_at else "never" }}</dd>
+          <dt class="text-on-surface-variant">Last success</dt><dd class="tnum">{{ sync.last_success_at|local("%H:%M:%S") if sync.last_success_at else "never" }}</dd>
+        </dl>
+        {% if sync.last_error %}<div class="mt-sm">{{ alert("danger", sync.last_error) }}</div>{% endif %}
+        {% set pending = outbox | selectattr("acknowledged_at", "none") | list %}
+        <h3 class="mt-md eyebrow">Results waiting for a receipt</h3>
+        {% if pending %}
+        <ul class="mt-xs flex flex-col gap-xs text-body-sm">{% for o in pending %}<li class="flex items-center justify-between gap-sm"><span>Wave {{ o.wave }} · sealed <span class="tnum">{{ o.created_at|local("%H:%M") }}</span></span><span class="badge badge-warn">{{ o.attempts }} attempt{{ "s" if o.attempts != 1 else "" }}</span></li>{% endfor %}</ul>
+        <p class="help mt-xs">Kept on this machine until the distributor confirms it stored them.</p>
+        {% else %}<p class="mt-xs text-body-sm text-on-surface-variant">Nothing waiting: every sealed wave has a receipt.</p>{% endif %}
+      </section>
+
+      <section class="card flex flex-col gap-sm" aria-labelledby="ops-h">
+        <h2 id="ops-h" class="section-title flex items-center gap-xs">{{ icon("backup", cls="text-primary-container") }}Backup</h2>
+        <form method="post" action="/backup"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary w-full">{{ icon("backup") }}Back up the database now</button></form>
+        {% if rejections %}<details><summary class="cursor-pointer text-body-sm">Rejected package files ({{ rejections|length }})</summary><ul class="mt-xs text-body-sm">{% for r in rejections %}<li><span class="tnum">{{ r.at|local("%m-%d %H:%M") }}</span> {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
+      </section>
+</div>
+{% endblock %}

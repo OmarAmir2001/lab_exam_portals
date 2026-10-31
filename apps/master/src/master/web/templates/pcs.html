@@ -1,25 +1,12 @@
+{% extends "_layout.html" %}
+{% set page = "pcs" %}
 {% from "_ui.html" import icon, alert %}
-<!doctype html>
-<html lang="en" dir="ltr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="csrf-token" content="{{ csrf_token }}">
-  <title>Lab PCs · {{ runtime.lab.lab_id }} · Momtahan</title>
-  <link rel="stylesheet" href="/static/build/momtahan.css">
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
-  <script type="module" src="/static/js/app.js"></script>
-</head>
-<body class="flex min-h-dvh flex-col">
-<a class="skip-link" href="#main">Skip to content</a>
-{% include "partials/header.html" %}
-<main id="main" class="mx-auto flex w-full max-w-[1720px] flex-1 flex-col gap-lg px-gutter py-md">
+{% block title %}Lab PCs{% endblock %}
+{% block content %}
   <div class="flex flex-col gap-xs">
     <h1 class="page-title">Lab PCs</h1>
     <p class="text-body-sm text-on-surface-variant">A PC on the lab network ({% if networks %}<span class="font-mono">{{ networks|join(", ") }}</span>{% else %}<strong>none set: ask IT to set MASTER_PC_NETWORKS</strong>{% endif %}) appears here when its exam screen first opens. Approve it with its seat number (the label on the desk). Only approved PCs can be used for an exam; a laptop plugged into the lab network stays waiting.</p>
   </div>
-  {% if done %}{{ alert("ok", "Saved.") }}{% endif %}
-  {% if error %}{{ alert("danger", message(error) ~ ((" " ~ detail) if detail else "")) }}{% endif %}
 
   <section class="card overflow-x-auto p-0" aria-labelledby="pcs-h">
     <div class="card-header px-md pt-md"><h2 id="pcs-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}{{ seats|length }} PCs in use{% if pending_pcs %} · <span class="text-warn">{{ pending_pcs }} waiting</span>{% endif %}</h2></div>
@@ -70,6 +57,4 @@
     </table></div>
   </section>
   <p class="help">PCs a student is checked in on can't be moved, taken out of service or removed until the student is moved to another seat. The number of PCs in use is reported to the distributor on the next sync, for planning waves.</p>
-</main>
-</body>
-</html>
+{% endblock %}

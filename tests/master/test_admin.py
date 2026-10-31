@@ -145,11 +145,17 @@ def test_waves_are_grouped_by_local_day_and_finished_past_days_fold() -> None:
 
 async def test_the_proctor_screen_says_which_day_it_is_in_local_time(env) -> None:
     await PackageImporter(env.runtime).import_package(make_package().data)
-    _, _, page = await _admin(env)
+    client, _, page = await _admin(env)
     # T0 is Sun 1 Nov 2026, 09:00 UTC = 11:00 in Cairo
-    assert "Today · Sun 01 Nov" in page.text
-    assert page.text.index("cs101-mid</span> · W1") < page.text.index("cs101-mid</span> · W2")
     assert "11:00:00" in page.text and "UTC" not in page.text
+    assert "CS101 Midterm</bdi> · wave 1" in page.text  # the wave page is about one wave
+    assert "Distributor link" not in page.text  # that has its own page
+    schedule = await client.get("/schedule")
+    assert "Today · Sun 01 Nov" in schedule.text
+    assert "Go to wave" in schedule.text
+    system = await client.get("/system")
+    assert "Distributor link" in system.text and "Back up the database now" in system.text
     env.clock.advance(3 * 24 * 3600)
-    _, _, later = await _admin(env)
+    later = await client.get("/schedule")
     assert "No waves today" in later.text and "Sun 01 Nov 2026" in later.text
+    assert "wave 1" in (await client.get("/")).text  # the day badge: not today
