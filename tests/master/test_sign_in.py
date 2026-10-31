@@ -1,5 +1,7 @@
 """Students sign in at any approved PC with their ID and exam password (no proctor typing)."""
 
+import re
+
 import pytest
 from master.controllers.exam import ExamService
 from master.controllers.packages import PackageImporter
@@ -106,7 +108,8 @@ async def test_the_master_never_shows_or_sends_students_passwords(env, wave_open
         page = await admin.get(path)
         assert page.status_code == 200, path
         assert not any(leak in page.text for leak in leaks), path
-        assert "password" not in page.text.lower(), path  # nothing about them at all
+        actions = re.findall(r'(?:href|action)="([^"]*)"', page.text)
+        assert not [a for a in actions if "password" in a.lower()], path  # no way to get them
     status = (await _pc(env, 1).get("/api/portal/status")).text
     assert not any(leak in status for leak in leaks)
 

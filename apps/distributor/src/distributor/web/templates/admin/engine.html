@@ -39,7 +39,7 @@
       <thead><tr><th scope="col">File</th><th scope="col">Uploaded</th><th scope="col">By</th><th scope="col">Last check</th><th scope="col">Created</th></tr></thead>
       <tbody>{% for p in plans %}{% set c = p.check_report or {} %}{% set a = p.apply_report %}
         <tr><td><a class="text-secondary hover:underline" href="/admin/engine/{{ p.id }}" dir="auto">{{ p.filename }}</a></td>
-          <td class="font-mono">{{ p.uploaded_at|local }}</td><td class="font-mono">{{ p.uploaded_by }}</td>
+          <td class="tnum">{{ p.uploaded_at|local }}</td><td class="font-mono">{{ p.uploaded_by }}</td>
           <td>{% if c %}<span class="tnum">{{ c.ready }} ready · {{ c.exists }} existing · {{ c.problems }} with problems</span>{% else %}Not checked{% endif %}</td>
           <td>{% if a %}<span class="tnum">{{ a.created }} built{% if a.failed %} · {{ a.failed }} failed{% endif %}</span> <span class="text-body-sm text-on-surface-variant">({{ p.applied_at|local }})</span>{% else %}Not yet{% endif %}</td></tr>
       {% endfor %}</tbody></table></div>

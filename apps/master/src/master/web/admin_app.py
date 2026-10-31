@@ -26,11 +26,11 @@ from master.models.repositories import EventRepo, OutboxRepo, PackageRepo
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
 from master.web.common import SecurityHeaders, get_runtime
-from master.web.messages import MESSAGES, message
+from master.web.messages import MESSAGES, event_text, message
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals.update(message=message)
+templates.env.globals.update(message=message, event_text=event_text)
 UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 router = APIRouter(tags=["Proctor"])
@@ -83,12 +83,14 @@ async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
         outbox = await OutboxRepo(session).all()
         events = await EventRepo(session).latest(25)
         rejections = await PackageRepo(session).rejections(5)
+    exams = await exam.overview()
     return {
         "runtime": runtime,
         "csrf_token": request.app.state.csrf_token,
-        "exams": await exam.overview(),
+        "exams": exams,
         "outbox": outbox,
         "events": events,
+        "names": {r.student_id: r.name for e in exams for w in e["waves"] for r in w["roster"]},
         "rejections": rejections,
         "now": runtime.clock.now(),
         "seats": sorted(runtime.lab.seats),

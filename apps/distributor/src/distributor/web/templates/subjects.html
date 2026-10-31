@@ -5,8 +5,30 @@
 {% block band %}{{ band("Your subjects", subtitle="Question banks you manage. Open one to upload questions, review uploads and approve recipes.") }}{% endblock %}
 {% block content %}
 {% if subjects %}
+<section class="card mb-lg" aria-labelledby="todo-h">
+  <h2 id="todo-h" class="section-title mb-sm">Needs your attention</h2>
+  {% if todo %}
+  <ul class="flex flex-col divide-y divide-border">
+    {% for s, kind, n in todo %}
+    <li class="flex flex-wrap items-center justify-between gap-sm py-sm">
+      <span class="flex items-center gap-sm">
+        {{ icon("schedule" if kind == "upload" else ("edit_note" if kind == "recipe" else "upload_file"), cls="size-5 text-warn") }}
+        <span><span class="badge badge-info">{{ s.code }}</span>
+        {% if kind == "upload" %}{{ n }} upload{{ "s" if n != 1 }} waiting for your review: nothing reaches the bank until you approve it.
+        {% elif kind == "recipe" %}{{ n }} recipe{{ "s" if n != 1 }} still in draft: approve {{ "them" if n != 1 else "it" }} so the coordinator can use {{ "them" if n != 1 else "it" }} in an exam.
+        {% else %}The question bank is empty: download the template and upload your first questions.{% endif %}</span>
+      </span>
+      <a class="btn btn-secondary btn-sm" href="/subjects/{{ s.code }}">{{ "Review" if kind == "upload" else ("Open recipes" if kind == "recipe" else "Start") }}{{ icon("arrow_forward", cls="icon-directional") }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="flex items-center gap-xs text-body-md text-on-surface-variant">{{ icon("check_circle", cls="text-ok") }}Nothing waiting: every upload is reviewed and every recipe approved.</p>
+  {% endif %}
+</section>
+<h2 class="section-title mb-sm">Your subjects</h2>
 <ul class="grid gap-md sm:grid-cols-2 xl:grid-cols-3">
-  {% for s, questions, pending, recipes in subjects %}
+  {% for s, questions, pending, recipes, drafts in subjects %}
   <li>
     <a href="/subjects/{{ s.code }}" class="card flex h-full flex-col gap-md hover:border-border-strong hover:shadow-raised">
       <div class="flex items-start justify-between gap-sm">

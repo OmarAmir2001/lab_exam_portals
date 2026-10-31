@@ -75,6 +75,10 @@ async def test_upload_report_preview_and_approve(doctor, db) -> None:
     report = await doctor.client.get(response.headers["location"])
     assert report.status_code == 200
     assert "Questions ready" in report.text and "Preview" in report.text
+    home = await doctor.client.get("/subjects")  # the pending upload is the doctor's next step
+    assert "Needs your attention" in home.text and "1 upload waiting for your review" in home.text
+    subject = await doctor.client.get("/subjects/CS101")
+    assert "Next step" in subject.text and "Review upload" in subject.text
 
     again = await _upload(doctor, data)  # the same file again: the same pending upload
     assert (

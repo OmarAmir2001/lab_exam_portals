@@ -1,7 +1,7 @@
 {# The context band under the header (the mock's HUD sub-bar): breadcrumbs, title, facts. #}
 {% from "_ui.html" import icon with context %}
 {% macro band(title, crumbs=(), subtitle=None, badge=None) -%}
-<section class="border-b border-border bg-surface-container">
+<section class="border-b border-border bg-surface-container" aria-labelledby="page-h">
   <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
     <div class="flex flex-col gap-xs">
       {% if crumbs %}
@@ -11,7 +11,7 @@
       </nav>
       {% endif %}
       <div class="flex flex-wrap items-center gap-sm">
-        <h1 class="page-title" dir="auto">{{ title }}</h1>
+        <h1 id="page-h" class="page-title" dir="auto">{{ title }}</h1>
         {% if badge %}{{ badge }}{% endif %}
       </div>
       {% if subtitle %}<p class="text-body-sm text-on-surface-variant" dir="auto">{{ subtitle }}</p>{% endif %}

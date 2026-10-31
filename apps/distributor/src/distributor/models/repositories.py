@@ -189,8 +189,9 @@ class SubjectRepo(_Repo):
         )
         return list((await self.session.scalars(stmt)).all())
 
-    async def summaries(self, user_id: uuid.UUID) -> list[tuple[t.Subject, int, int, int]]:
-        """Each owned subject with: current questions, pending uploads, approved recipes."""
+    async def summaries(self, user_id: uuid.UUID) -> list[tuple[t.Subject, int, int, int, int]]:
+        """Each owned subject with: current questions, pending uploads, approved recipes, draft
+        recipes."""
         questions = (
             select(func.count())
             .where(t.Question.subject_id == t.Subject.id, t.Question.is_current)
@@ -206,13 +207,18 @@ class SubjectRepo(_Repo):
             .where(t.Recipe.subject_id == t.Subject.id, t.Recipe.status == RecipeStatus.APPROVED)
             .scalar_subquery()
         )
+        drafts = (
+            select(func.count())
+            .where(t.Recipe.subject_id == t.Subject.id, t.Recipe.status == RecipeStatus.DRAFT)
+            .scalar_subquery()
+        )
         stmt = (
-            select(t.Subject, questions, pending, recipes)
+            select(t.Subject, questions, pending, recipes, drafts)
             .join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id)
             .where(t.SubjectOwner.user_id == user_id)
             .order_by(t.Subject.code)
         )
-        return [(r[0], r[1], r[2], r[3]) for r in (await self.session.execute(stmt)).all()]
+        return [tuple(r) for r in (await self.session.execute(stmt)).all()]  # type: ignore[misc]
 
     async def list_with_owners(self) -> list[tuple[t.Subject, list[t.User], int]]:
         subjects = list(
@@ -539,6 +545,53 @@ class ExamRepo(_Repo):
             .order_by(t.ExamLab.lab_id)
         )
         return [(r[0], r[1], r[2]) for r in (await self.session.execute(stmt)).all()]
+
+    async def schedule_facts(
+        self, exam_ids: list[str]
+    ) -> dict[str, tuple[int, int, datetime | None, list[str]]]:
+        """Per exam: (waves, results files received, first planned wave start, lab IDs)."""
+        if not exam_ids:
+            return {}
+        waves = dict(
+            (
+                await self.session.execute(
+                    select(t.ExamWave.exam_id, func.count())
+                    .where(t.ExamWave.exam_id.in_(exam_ids))
+                    .group_by(t.ExamWave.exam_id)
+                )
+            ).all()
+        )
+        firsts = dict(
+            (
+                await self.session.execute(
+                    select(t.ExamWave.exam_id, func.min(t.ExamWave.scheduled_start))
+                    .where(t.ExamWave.exam_id.in_(exam_ids))
+                    .group_by(t.ExamWave.exam_id)
+                )
+            ).all()
+        )
+        results = dict(
+            (
+                await self.session.execute(
+                    select(t.ResultsFile.exam_id, func.count())
+                    .where(t.ResultsFile.exam_id.in_(exam_ids))
+                    .group_by(t.ResultsFile.exam_id)
+                )
+            ).all()
+        )
+        labs: dict[str, list[str]] = {}
+        for exam_id, lab_id in (
+            await self.session.execute(
+                select(t.ExamLab.exam_id, t.ExamLab.lab_id)
+                .where(t.ExamLab.exam_id.in_(exam_ids))
+                .order_by(t.ExamLab.lab_id)
+            )
+        ).all():
+            labs.setdefault(exam_id, []).append(lab_id)
+        return {
+            e: (waves.get(e, 0), results.get(e, 0), firsts.get(e), labs.get(e, []))
+            for e in exam_ids
+        }
 
     async def count_by_status(self) -> dict[str, int]:
         rows = await self.session.execute(

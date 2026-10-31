@@ -46,7 +46,7 @@ export function Hud({
                 <bdi>{status.exam_title}</bdi>
               </h1>
               {status.subject && (
-                <span className="rounded-xs bg-surface-high px-xs py-0.5 font-mono text-label-sm text-on-surface-variant">
+                <span className="rounded-xs bg-surface-high px-xs py-0.5 font-label text-label-sm text-on-surface-variant">
                   {status.subject}
                 </span>
               )}
@@ -57,7 +57,7 @@ export function Hud({
                 <span className="tnum">({t("studentId", { id: status.student_id ?? "" })})</span>
               </span>
               <span aria-hidden="true">•</span>
-              <span className="font-mono">
+              <span className="tnum">
                 {t("seatLine", { seat: status.seat, lab: status.lab_id })}
               </span>
             </p>
@@ -109,7 +109,7 @@ const TONE_CLASSES: Record<Tone, { box: string; ink: string }> = {
 
 export function Timer({ remainingMs, totalMs }: { remainingMs: number; totalMs: number }) {
   const { t } = useLang();
-  const tone = toneFor(remainingMs);
+  const tone = toneFor(remainingMs, totalMs);
   const classes = TONE_CLASSES[tone];
   const left = totalMs > 0 ? Math.max(0, Math.min(100, (remainingMs / totalMs) * 100)) : 0;
 
@@ -118,11 +118,12 @@ export function Timer({ remainingMs, totalMs }: { remainingMs: number; totalMs: 
   const previous = useRef<Tone>(tone);
   useEffect(() => {
     if (tone !== previous.current) {
-      if (tone === "amber") setNotice(t("timerAmber"));
-      if (tone === "crimson") setNotice(t("timerCrimson"));
+      const minutes = Math.max(1, Math.ceil(remainingMs / 60_000));
+      if (tone === "amber") setNotice(t("timerAmber", { minutes }));
+      if (tone === "crimson") setNotice(t("timerCrimson", { minutes }));
       previous.current = tone;
     }
-  }, [tone, t]);
+  }, [tone, t, remainingMs]);
 
   return (
     <div className={`flex items-center gap-sm rounded-lg px-md py-xs shadow-panel ${classes.box}`}>

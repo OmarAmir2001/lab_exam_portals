@@ -6,9 +6,13 @@ export type Tone = "calm" | "amber" | "crimson";
 export const AMBER_MS = 15 * 60_000;
 export const CRIMSON_MS = 5 * 60_000;
 
-export function toneFor(remainingMs: number): Tone {
-  if (remainingMs <= CRIMSON_MS) return "crimson";
-  if (remainingMs <= AMBER_MS) return "amber";
+/** Caution at 15 minutes left and critical at 5 (DESIGN.md), scaled down for short exams so a
+ * 15-minute exam isn't amber from its first second: at most a third / a sixth of the time. */
+export function toneFor(remainingMs: number, totalMs: number): Tone {
+  const amber = totalMs > 0 ? Math.min(AMBER_MS, totalMs / 3) : AMBER_MS;
+  const crimson = totalMs > 0 ? Math.min(CRIMSON_MS, totalMs / 6) : CRIMSON_MS;
+  if (remainingMs <= crimson) return "crimson";
+  if (remainingMs <= amber) return "amber";
   return "calm";
 }
 

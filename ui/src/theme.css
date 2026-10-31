@@ -102,8 +102,8 @@
   --text-label-md--line-height: 1rem;
   --text-label-md--letter-spacing: 0.02em;
   --text-label-md--font-weight: 500;
-  --text-label-sm: 0.6875rem;
-  --text-label-sm--line-height: 0.875rem;
+  --text-label-sm: 0.75rem; /* DESIGN.md says 11px; 12px for lab monitors (docs/UX_SPEC.md §4) */
+  --text-label-sm--line-height: 1rem;
   --text-label-sm--letter-spacing: 0.04em;
   --text-label-sm--font-weight: 600;
   --text-timer: 1.75rem;

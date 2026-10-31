@@ -30,8 +30,8 @@
     <h2 class="section-title">What happened</h2>
     <dl class="grid gap-sm text-body-sm sm:grid-cols-2 xl:grid-cols-4">
       <div><dt class="eyebrow">Status</dt><dd>{{ STUDENT[row.status] }}</dd></div>
-      <div><dt class="eyebrow">Started ({{ timezone_name }})</dt><dd class="font-mono">{{ review.started_at|local("%Y-%m-%d %H:%M:%S") if review.started_at else "–" }}</dd></div>
-      <div><dt class="eyebrow">Ended ({{ timezone_name }})</dt><dd class="font-mono">{{ review.ended_at|local("%Y-%m-%d %H:%M:%S") if review.ended_at else "–" }}</dd></div>
+      <div><dt class="eyebrow">Started ({{ timezone_name }})</dt><dd class="tnum">{{ review.started_at|local("%Y-%m-%d %H:%M:%S") if review.started_at else "–" }}</dd></div>
+      <div><dt class="eyebrow">Ended ({{ timezone_name }})</dt><dd class="tnum">{{ review.ended_at|local("%Y-%m-%d %H:%M:%S") if review.ended_at else "–" }}</dd></div>
       <div><dt class="eyebrow">Results file</dt><dd class="font-mono break-all">{{ review.results_id or "–" }}</dd></div>
     </dl>
     {% if mark and mark.added_at_desk %}{{ alert("info", "The proctor added this student at the desk (not on the roster sent with the package).", "person_add") }}{% endif %}

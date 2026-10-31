@@ -16,8 +16,7 @@
   {% set p = none if (o and p and p.state not in ("checked_in", "started")) else p %}
   <li class="seat-tile" data-state="{{ p.state if p else ('busy' if o else 'free') }}">
     <div class="flex items-center justify-between gap-xs">
-      <span class="font-headline text-headline-sm tnum">PC-{{ "%02d"|format(s.seat) }}</span>
-      <span class="font-mono text-label-sm text-on-surface-variant">{{ s.address }}</span>
+      <span class="font-headline text-headline-sm tnum" title="{{ s.address }}">PC-{{ "%02d"|format(s.seat) }}</span>
     </div>
     {% if p %}
       <span class="truncate font-semibold text-on-surface" title="{{ p.name }}"><bdi>{{ p.name }}</bdi></span>
@@ -29,7 +28,7 @@
       {% if p.total %}
       <div class="flex items-center gap-xs" aria-label="{{ p.answered }} of {{ p.total }} answered">
         <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-high"><span class="block h-full rounded-full bg-secondary progress-{{ (p.answered * 10 // p.total) * 10 }}"></span></span>
-        <span class="font-mono text-label-sm tnum">{{ p.answered }}/{{ p.total }}</span>
+        <span class="text-label-sm tnum">{{ p.answered }}/{{ p.total }}</span>
       </div>
       {% endif %}
     {% elif o %}

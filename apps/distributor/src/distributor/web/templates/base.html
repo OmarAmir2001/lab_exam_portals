@@ -40,7 +40,7 @@
         <span class="flex size-8 items-center justify-center rounded-full bg-primary-fixed font-headline text-label-md text-on-primary-fixed" aria-hidden="true">{{ user.display_name.replace("Dr. ", "").split()[0][:1] }}{{ (user.display_name.split()[-1][:1]) if user.display_name.split()|length > 1 else "" }}</span>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
-          <button type="submit" class="btn btn-secondary btn-sm">{{ icon("logout") }}<span class="hidden sm:inline">Sign out</span></button>
+          <button type="submit" class="btn btn-secondary btn-sm">{{ icon("logout") }}<span class="sr-only sm:not-sr-only">Sign out</span></button>
         </form>
       </div>
       {% endif %}

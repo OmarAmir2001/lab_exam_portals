@@ -2,11 +2,11 @@
 {% from "_ui.html" import icon, alert with context %}
 {% set TABS = [("overview", "/admin", "Overview", "monitor"), ("users", "/admin/users", "People", "group"), ("subjects", "/admin/subjects", "Subjects", "menu_book"), ("labs", "/admin/labs", "Labs", "lab_profile"), ("exams", "/admin/exams", "Exams", "quiz"), ("engine", "/admin/engine", "Exam engine", "upload_file"), ("audit", "/admin/audit", "Audit log", "history"), ("settings", "/admin/settings", "Settings", "settings")] %}
 {% block band %}
-<section class="border-b border-border bg-surface-container">
+<section class="border-b border-border bg-surface-container" aria-labelledby="page-h">
   <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
     <div class="flex flex-col gap-xs">
       <span class="eyebrow">Admin console</span>
-      <h1 class="page-title">{% block heading %}{% endblock %}</h1>
+      <h1 id="page-h" class="page-title">{% block heading %}{% endblock %}</h1>
     </div>
     <nav aria-label="Admin sections" class="flex flex-wrap items-center gap-xs">
       {% for key, href, label, ic in TABS %}<a class="nav-link inline-flex items-center gap-xs" href="{{ href }}" {% if tab == key %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}</a>{% endfor %}

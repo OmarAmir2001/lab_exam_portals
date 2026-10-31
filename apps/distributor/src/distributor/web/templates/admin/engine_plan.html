@@ -44,10 +44,10 @@
       <tbody>{% for r in c.rows %}
         <tr><td class="num">{{ r.row }}</td>
           <td><span class="font-mono">{{ r.exam_id }}</span><br><span dir="auto">{{ r.title }}</span> <span class="text-body-sm text-on-surface-variant">({{ r.subject }})</span></td>
-          <td class="font-mono">{{ r.day }}</td>
+          <td class="tnum">{{ r.day }}</td>
           <td class="num">{{ r.students or "" }}</td>
           <td>{% for l in r.labs %}<span class="block font-mono">{{ l.lab_id }}: {{ l.students }} · {{ l.waves }}</span>{% endfor %}</td>
-          <td class="font-mono">{% for s in r.starts %}<span class="block">W{{ loop.index }} {{ s|local("%H:%M") }}</span>{% endfor %}</td>
+          <td class="tnum">{% for s in r.starts %}<span class="block">W{{ loop.index }} {{ s|local("%H:%M") }}</span>{% endfor %}</td>
           <td>{% if r.status == "ready" %}<span class="badge badge-ok">{{ icon("check_circle") }}Ready</span>
             {% elif r.status == "exists" %}<span class="badge badge-neutral">{{ icon("history") }}Exists: skipped</span> <a class="text-body-sm text-secondary hover:underline" href="/admin/exams/{{ r.exam_id }}">Open</a>
             {% else %}<span class="badge badge-danger">{{ icon("error") }}Problem</span>{% endif %}

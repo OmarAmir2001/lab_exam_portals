@@ -88,8 +88,23 @@ async def subjects(
     return templates.TemplateResponse(
         request,
         "subjects.html",
-        {"user": signed_in.user, "subjects": rows, "section": "subjects"},
+        {"user": signed_in.user, "subjects": rows, "todo": _attention(rows), "section": "subjects"},
     )
+
+
+def _attention(rows: list) -> list[tuple[t.Subject, str, int]]:
+    """What the doctor should do next, most urgent first: uploads to review, draft recipes,
+    empty banks."""
+    todo: list[tuple[t.Subject, str, int]] = []
+    for kind in ("upload", "recipe", "empty"):
+        for subject, questions, pending, _recipes, drafts in rows:
+            if kind == "upload" and pending:
+                todo.append((subject, kind, pending))
+            elif kind == "recipe" and drafts:
+                todo.append((subject, kind, drafts))
+            elif kind == "empty" and not questions and not pending:
+                todo.append((subject, kind, 0))
+    return todo
 
 
 @router.get("/subjects/{code}")

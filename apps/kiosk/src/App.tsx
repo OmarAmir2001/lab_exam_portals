@@ -175,6 +175,7 @@ function Waiting({
       const facts = t("examFacts", {
         subject: status.subject ?? "",
         minutes: Math.round((status.duration_seconds ?? 0) / 60),
+        questions: status.question_count ?? 0,
       });
       const canStart = status.wave_open && !needsCode;
       return (
@@ -199,7 +200,7 @@ function Waiting({
           <p className="font-headline text-headline-sm text-on-surface">
             <bdi>{status.exam_title}</bdi>
           </p>
-          <p className="font-mono text-label-lg">
+          <p className="font-label text-label-lg tnum">
             <bdi>{facts}</bdi>
           </p>
           <p>

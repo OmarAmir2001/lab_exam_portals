@@ -23,7 +23,7 @@
 
   <section class="card overflow-x-auto p-0" aria-labelledby="pcs-h">
     <div class="card-header px-md pt-md"><h2 id="pcs-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}{{ seats|length }} PCs in use{% if pending_pcs %} · <span class="text-warn">{{ pending_pcs }} waiting</span>{% endif %}</h2></div>
-    <table class="table">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table">
       <thead><tr><th scope="col" class="num">Seat</th><th scope="col">PC address</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Actions</th></tr></thead>
       <tbody>
       {% set suggest = namespace(n=next_seat) %}
@@ -67,7 +67,7 @@
         <tr><td colspan="5" class="text-on-surface-variant">No PCs yet. Open the exam screen (the kiosk) on each lab PC once; they appear here.</td></tr>
       {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </section>
   <p class="help">PCs a student is checked in on can't be moved, taken out of service or removed until the student is moved to another seat. The number of PCs in use is reported to the distributor on the next sync, for planning waves.</p>
 </main>

@@ -4,7 +4,7 @@
 {% elif check %}
 <div class="card flex flex-col gap-md">
   <div class="-mx-md -mt-md flex items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm"><h2 class="section-title flex items-center gap-xs">{{ icon("database", cls="text-primary-container") }}Check against the current bank</h2></div>
-  <table class="table">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table">
     <thead><tr><th scope="col">Rule</th><th scope="col" class="num">Matching</th><th scope="col" class="num">Pool wanted</th></tr></thead>
     <tbody>
     {% for rule in recipe.rules %}
@@ -12,7 +12,7 @@
       <tr><td>{{ rule.describe() }}</td><td class="num {{ 'text-danger font-semibold' if have < rule.count else ('text-warn font-semibold' if have < want else '') }}">{{ have }}</td><td class="num">{{ want }}</td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p class="text-body-sm">One student's exam has <strong class="tnum">{{ recipe.total_questions }}</strong> question(s).</p>
   {% if check.errors %}
     {{ alert("danger", "Not enough questions to build even one exam:") }}

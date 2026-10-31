@@ -55,7 +55,7 @@
             <td class="num">{{ w.counts.submitted }}</td>
             <td class="num">{{ w.counts.locked_by_timeout }}</td>
             <td class="num">{{ w.counts.roster - w.counts.checked_in }}</td>
-            <td class="font-mono text-label-md">{{ w.received_at|local }}</td>
+            <td class="text-label-md tnum">{{ w.received_at|local }}</td>
             {% else %}
             <td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td>–</td>
             {% endif %}
