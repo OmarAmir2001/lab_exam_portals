@@ -150,6 +150,12 @@ async def login_page(
     )
 
 
+def _login_hint(username: str) -> str | None:
+    """A name typed instead of a username (usernames have no spaces): say so. This reveals
+    nothing about which accounts exist."""
+    return "name_not_username" if " " in username.strip() else None
+
+
 @public.post("/login")
 async def login(
     request: Request,
@@ -169,6 +175,7 @@ async def login(
                 "runtime": runtime,
                 "next": _safe_next(next),
                 "error": exc.signal.value,
+                "hint": _login_hint(username),
                 "username": username,
             },
             status_code=status.HTTP_429_TOO_MANY_REQUESTS

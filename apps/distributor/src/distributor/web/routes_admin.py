@@ -47,6 +47,9 @@ EXPECTED = (AdminError, ExamError, LabError, KeyFileError, ValueError)
 DONE = {
     "password_confirmed": "Password confirmed. Press the button again to continue.",
     "user_created": "Account created. Give the person their username and first password.",
+    "proctor_created": "Proctor created. Give them their username (not their name) and first "
+    "password. Each of their labs receives the account within about a minute, or after the "
+    "wave if one is running.",
     "user_updated": "Account updated.",
     "password_reset": "Password reset. The person was signed out everywhere.",
     "subject_created": "Subject created.",
@@ -199,7 +202,7 @@ async def create_user(
             error=_error_text(exc),
             extra={"form": {"username": username, "display_name": display_name}},
         )
-    return _done("/admin/users", "user_created")
+    return _done("/admin/users", "proctor_created" if role is UserRole.PROCTOR else "user_created")
 
 
 @router.post("/users/{user_id}/labs")

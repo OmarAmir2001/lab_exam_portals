@@ -165,3 +165,13 @@ async def test_the_proctor_screen_shows_who_is_signed_in(env) -> None:
     await PackageImporter(env.runtime).import_package(make_package().data)
     page = await (await proctor_client(env.runtime)).get("/")
     assert "Test Proctor" in page.text and 'action="/logout"' in page.text
+
+
+async def test_sign_in_explains_names_and_new_accounts(env) -> None:
+    client = _anonymous(env)
+    page = await client.get("/login")
+    assert "not your name" in page.text and "every minute" in page.text
+    named = await client.post("/login", data={"username": "Proctor of Lab 101", "password": "x"})
+    assert named.status_code == 401 and "sign in with your username" in named.text
+    unknown = await client.post("/login", data={"username": "new.one", "password": "x"})
+    assert "within about a minute" in unknown.text

@@ -17,13 +17,14 @@
     {% if error == "too_many_attempts" %}
       {{ alert("danger", "Too many wrong tries. Wait a few minutes, then try again.") }}
     {% elif error %}
-      <div id="login-error">{{ alert("danger", "That username and password don't match a proctor of this lab.") }}</div>
+      <div id="login-error">{{ alert("danger", "That looks like a name: sign in with your username (for example proctor.101), which has no spaces." if hint == "name_not_username" else "That username and password don't match a proctor of this lab. A new account reaches this lab within about a minute of being added (after the wave, if one is running).") }}</div>
     {% endif %}
     <form method="post" action="/login" class="flex flex-col gap-md" novalidate>
       <input type="hidden" name="next" value="{{ next }}">
       <div class="field">
         <label class="label" for="username">Username</label>
-        <input class="input" id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{ username or '' }}" {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %} autofocus>
+        <p class="help" id="username-help">Your username, not your name (for example proctor.101).</p>
+        <input class="input" id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{ username or '' }}" aria-describedby="username-help{% if error %} login-error{% endif %}" {% if error %}aria-invalid="true"{% endif %} autofocus>
       </div>
       <div class="field">
         <label class="label" for="password">Password</label>
@@ -31,7 +32,7 @@
       </div>
       <button class="btn btn-primary" type="submit">{{ icon("lock_open") }}Sign in</button>
     </form>
-    <p class="help">Your account comes from the exam coordinator. Ask them if you can't sign in; lab IT can make an emergency account on this master.</p>
+    <p class="help">Your account comes from the exam coordinator's People page. Accounts are updated from the distributor every minute while no wave is running{% if runtime.sync.last_success_at %}; last update {{ runtime.sync.last_success_at|local("%H:%M") }}{% else %}; not updated yet since this master started{% endif %}. Still stuck? Lab IT can make an emergency account on this master.</p>
   </section>
 </main>
 </body>

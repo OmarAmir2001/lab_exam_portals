@@ -435,7 +435,7 @@ async def test_proctors_get_labs_and_cannot_use_the_distributors_pages(db, setti
             "labs": ["lab-7"],
         },
     )
-    assert "done=user_created" in _flash(made)
+    assert "done=proctor_created" in _flash(made)
     page = await admin.client.get("/admin/users")
     assert "Proctor" in page.text and "lab-7" in page.text
 
