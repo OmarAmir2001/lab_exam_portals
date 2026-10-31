@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from master.actor import current_proctor
 from master.enums import (
     ACTIVE_SESSION_STATES,
     RUNNING_WAVE_STATES,
@@ -48,6 +49,9 @@ class EventRepo(_Repo):
         wave: int | None = None,
         **detail: Any,
     ) -> None:
+        actor = current_proctor.get()
+        if actor is not None:
+            detail.setdefault("proctor", actor)
         self.session.add(
             t.Event(at=at, kind=kind.value, package_id=package_id, wave=wave, detail=detail)
         )

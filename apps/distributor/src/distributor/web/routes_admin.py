@@ -170,7 +170,8 @@ async def users(
 
 def _users_ctx(c: AdminController) -> Callable[[], Awaitable[dict[str, Any]]]:
     async def build() -> dict[str, Any]:
-        return {"users": await c.users(), "roles": list(UserRole)}
+        labs = [lab for lab, _ in await c.labs() if lab.removed_at is None]
+        return {"users": await c.users(), "roles": list(UserRole), "labs": labs}
 
     return build
 
@@ -182,11 +183,12 @@ async def create_user(
     display_name: str = Form(max_length=200),
     role: UserRole = Form(...),
     password: str = Form(max_length=256),
+    labs: list[str] = Form(default=[]),
     signed_in: SignedIn = Depends(admin_write),
     c: AdminController = Depends(controller),
 ) -> Response:
     try:
-        await c.create_user(signed_in.user.username, username, display_name, role, password)
+        await c.create_user(signed_in.user.username, username, display_name, role, password, labs)
     except EXPECTED as exc:
         return await _page(
             request,
@@ -198,6 +200,23 @@ async def create_user(
             extra={"form": {"username": username, "display_name": display_name}},
         )
     return _done("/admin/users", "user_created")
+
+
+@router.post("/users/{user_id}/labs")
+async def set_proctor_labs(
+    request: Request,
+    user_id: uuid.UUID,
+    labs: list[str] = Form(default=[]),
+    signed_in: SignedIn = Depends(admin_confirmed),
+    c: AdminController = Depends(controller),
+) -> Response:
+    try:
+        await c.set_proctor_labs(signed_in.user.username, user_id, labs)
+    except EXPECTED as exc:
+        return await _page(
+            request, "admin/users.html", signed_in, "users", _users_ctx(c), error=_error_text(exc)
+        )
+    return _done("/admin/users", "user_updated")
 
 
 @router.post("/users/{user_id}/active")
@@ -242,7 +261,7 @@ def _subjects_ctx(c: AdminController) -> Callable[[], Awaitable[dict[str, Any]]]
         users = await c.users()
         return {
             "subjects": await c.subjects(),
-            "doctors": [u for u, _ in users if u.role is UserRole.DOCTOR and u.is_active],
+            "doctors": [u for u, _, _ in users if u.role is UserRole.DOCTOR and u.is_active],
         }
 
     return build

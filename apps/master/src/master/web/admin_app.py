@@ -18,9 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from master.actor import current_proctor as current_proctor_var
 from master.controllers.backup import backup_database
 from master.controllers.exam import ExamService
 from master.controllers.pcs import PcService
+from master.controllers.proctors import ProctorService, ProctorSignedIn
 from master.enums import EventKind, PcStatus
 from master.models.repositories import EventRepo, OutboxRepo, PackageRepo
 from master.runtime import Runtime
@@ -33,7 +35,31 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(message=message, event_text=event_text)
 UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-router = APIRouter(tags=["Proctor"])
+PROCTOR_COOKIE = "proctor_session"
+
+
+class LoginRequired(Exception):
+    def __init__(self, next_path: str) -> None:
+        super().__init__(next_path)
+        self.next_path = next_path
+
+
+async def current_proctor(
+    request: Request, runtime: Runtime = Depends(get_runtime)
+) -> ProctorSignedIn:
+    """Every proctor page needs a signed-in proctor: a genuine JWT naming a live session."""
+    signed_in = await ProctorService(runtime).resolve(request.cookies.get(PROCTOR_COOKIE))
+    if signed_in is None:
+        raise LoginRequired(
+            request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        )
+    request.state.proctor = signed_in
+    current_proctor_var.set(signed_in.username)  # recorded on the events this request causes
+    return signed_in
+
+
+router = APIRouter(tags=["Proctor"], dependencies=[Depends(current_proctor)])
+public = APIRouter(tags=["Proctor sign-in"])
 
 
 class ProctorOnly(BaseHTTPMiddleware):
@@ -56,12 +82,15 @@ class ProctorOnly(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-async def require_csrf(request: Request) -> None:
+async def require_csrf(
+    request: Request, proctor: ProctorSignedIn = Depends(current_proctor)
+) -> None:
+    """Forms carry the token of the proctor's own session (in the page and the htmx header)."""
     given = request.headers.get("X-CSRF-Token")
     if given is None:
         value = (await request.form()).get("csrf_token")
         given = value if isinstance(value, str) else None
-    if given is None or not secrets.compare_digest(given, request.app.state.csrf_token):
+    if given is None or not secrets.compare_digest(given, proctor.csrf_token):
         raise SignalError(Signal.CSRF_FAILED)
 
 
@@ -89,7 +118,8 @@ async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
     exams = await exam.overview()
     return {
         "runtime": runtime,
-        "csrf_token": request.app.state.csrf_token,
+        "csrf_token": request.state.proctor.csrf_token,
+        "proctor": request.state.proctor,
         "exams": exams,
         "outbox": outbox,
         "events": events,
@@ -100,6 +130,74 @@ async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
         "pending_pcs": _pending(runtime),
         "message": message,
     }
+
+
+def _safe_next(path: str | None) -> str:
+    """Only our own pages: a path, never another site (//host or a full URL)."""
+    if not path or not path.startswith("/") or path.startswith("//") or "\\" in path:
+        return "/"
+    return path
+
+
+@public.get("/login")
+async def login_page(
+    request: Request,
+    next: str | None = Query(None, max_length=300),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    return templates.TemplateResponse(
+        request, "login.html", {"runtime": runtime, "next": _safe_next(next), "error": None}
+    )
+
+
+@public.post("/login")
+async def login(
+    request: Request,
+    username: str = Form(max_length=64),
+    password: str = Form(max_length=256),
+    next: str = Form("/", max_length=300),
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    address = request.client.host if request.client else "unknown"
+    try:
+        token, _ = await ProctorService(runtime).sign_in(username, password, address)
+    except SignalError as exc:
+        return templates.TemplateResponse(
+            request,
+            "login.html",
+            {
+                "runtime": runtime,
+                "next": _safe_next(next),
+                "error": exc.signal.value,
+                "username": username,
+            },
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS
+            if exc.signal is Signal.TOO_MANY_ATTEMPTS
+            else status.HTTP_401_UNAUTHORIZED,
+        )
+    response = RedirectResponse(_safe_next(next), status.HTTP_303_SEE_OTHER)
+    response.set_cookie(
+        PROCTOR_COOKIE,
+        token,
+        max_age=runtime.settings.PROCTOR_SESSION_HOURS * 3600,
+        httponly=True,
+        secure=runtime.settings.PROCTOR_COOKIE_SECURE,
+        samesite="strict",
+        path="/",
+    )
+    return response
+
+
+@router.post("/logout", dependencies=[Depends(require_csrf)])
+async def logout(
+    proctor: ProctorSignedIn = Depends(current_proctor), runtime: Runtime = Depends(get_runtime)
+) -> Response:
+    await ProctorService(runtime).sign_out(proctor)
+    response = RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
+    response.delete_cookie(
+        PROCTOR_COOKIE, path="/", secure=runtime.settings.PROCTOR_COOKIE_SECURE, httponly=True
+    )
+    return response
 
 
 def _pending(runtime: Runtime) -> int:
@@ -132,7 +230,8 @@ def _pcs_page(
         "pcs.html",
         {
             "runtime": runtime,
-            "csrf_token": request.app.state.csrf_token,
+            "csrf_token": request.state.proctor.csrf_token,
+            "proctor": request.state.proctor,
             "page": "pcs",
             "pcs": rows,
             "last_seen": lab.last_seen,
@@ -416,11 +515,11 @@ async def backup(runtime: Runtime = Depends(get_runtime)) -> Response:
 def create_admin_app(runtime: Runtime) -> FastAPI:
     app = FastAPI(title="Lab master admin", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.runtime = runtime
-    app.state.csrf_token = secrets.token_urlsafe(32)
     app.state.sync_now = None
     app.add_middleware(ProctorOnly, runtime=runtime)
     app.add_middleware(SecurityHeaders)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.include_router(public)
     app.include_router(router)
     zone = runtime.settings.zone
 
@@ -434,6 +533,13 @@ def create_admin_app(runtime: Runtime) -> FastAPI:
     @app.get("/api/v1/health")
     async def health() -> dict[str, str]:
         return {"signal": Signal.OK.value}
+
+    @app.exception_handler(LoginRequired)
+    async def _login(request: Request, exc: LoginRequired) -> Response:
+        target = "/login?" + urlencode({"next": exc.next_path})
+        if request.headers.get("HX-Request"):  # a live panel: send the whole page to sign-in
+            return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"HX-Redirect": target})
+        return RedirectResponse(target, status.HTTP_303_SEE_OTHER)
 
     @app.exception_handler(SignalError)
     async def _signal(request: Request, exc: SignalError) -> Response:

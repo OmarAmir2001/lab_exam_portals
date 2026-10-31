@@ -81,12 +81,12 @@ class AuthController:
             user = await UserRepo(self.session).by_username(username)
             usable = user if user is not None and user.is_active else None
             ok = await self.passwords.verify(usable.password_hash if usable else None, password)
-            if not ok or usable is None:
+            failed = usable is None or not ok
+            proctor = usable is not None and ok and usable.role is UserRole.PROCTOR
+            if failed:
                 await LoginFailureRepo(self.session).record(username, ip)
                 await AuditRepo(self.session).record(username, AuditAction.LOGIN_FAILED, ip=ip)
-                failed = True
-            else:
-                failed = False
+            elif usable is not None and not proctor:
                 refresh, csrf = new_session_token(), new_csrf_token()
                 expires = now + timedelta(minutes=self.settings.SESSION_TTL_MINUTES)
                 row = await SessionRepo(self.session).create(
@@ -97,6 +97,8 @@ class AuthController:
                 tokens = Tokens(self._access(usable, row.id, now), refresh)
         if failed:  # raised after commit, so the failure is recorded
             raise SignalError(Signal.BAD_CREDENTIALS)
+        if proctor:  # right password, wrong place: their screen is the lab's proctor screen
+            raise SignalError(Signal.PROCTOR_ACCOUNT)
         return tokens
 
     async def resolve(

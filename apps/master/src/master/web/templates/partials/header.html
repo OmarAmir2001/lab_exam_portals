@@ -23,6 +23,10 @@
       {% elif sync.last_error %}<span class="pill pill-danger">Sync failing</span>
       {% elif sync.last_success_at %}<span class="pill pill-ok">Distributor synced {{ sync.last_success_at|local("%H:%M") }}</span>
       {% else %}<span class="pill pill-neutral">Not synced yet</span>{% endif %}
+      {% if proctor %}
+      <span class="hidden flex-col text-end leading-tight sm:flex"><span class="font-label text-label-md text-on-surface" dir="auto">{{ proctor.display_name }}</span><span class="text-label-sm text-on-surface-variant">Proctor</span></span>
+      <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-sm">{{ icon("logout") }}<span class="sr-only sm:not-sr-only">Sign out</span></button></form>
+      {% endif %}
     </div>
   </div>
 </header>

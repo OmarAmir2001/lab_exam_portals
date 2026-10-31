@@ -405,3 +405,42 @@ async def test_removing_a_doctor_signs_them_out_and_takes_them_off_their_subject
     assert sorted(entry.details["subjects_removed"]) == ["CS101", "IS201"]
     page = await admin.client.get("/admin/users")
     assert "Restore access" in page.text and "Access removed" in page.text
+
+
+async def test_proctors_get_labs_and_cannot_use_the_distributors_pages(db, settings) -> None:
+    admin = await _admin(db, settings)
+    await admin.client.post(
+        "/admin/labs",
+        data={"csrf_token": admin.csrf, "lab_id": "lab-7", "name": "Lab 7", "seats": "4"},
+    )
+    no_lab = await admin.client.post(
+        "/admin/users",
+        data={
+            "csrf_token": admin.csrf,
+            "username": "p.one",
+            "display_name": "P One",
+            "role": "proctor",
+            "password": PASSWORD,
+        },
+    )
+    assert no_lab.status_code == 400 and "tick the labs this proctor works in" in no_lab.text
+    made = await admin.client.post(
+        "/admin/users",
+        data={
+            "csrf_token": admin.csrf,
+            "username": "p.one",
+            "display_name": "P One",
+            "role": "proctor",
+            "password": PASSWORD,
+            "labs": ["lab-7"],
+        },
+    )
+    assert "done=user_created" in _flash(made)
+    page = await admin.client.get("/admin/users")
+    assert "Proctor" in page.text and "lab-7" in page.text
+
+    from tests.distributor.test_web_auth import _client  # a plain, signed-out client
+
+    client = await _client(db, settings)
+    refused = await client.post("/login", data={"username": "p.one", "password": PASSWORD})
+    assert refused.status_code == 403 and "sign in on your lab" in refused.text

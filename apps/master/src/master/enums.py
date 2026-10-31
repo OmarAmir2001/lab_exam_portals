@@ -64,3 +64,12 @@ class EventKind(StrEnum):
     PC_APPROVED = "pc_approved"
     PC_CHANGED = "pc_changed"
     PC_REMOVED = "pc_removed"
+    PROCTOR_SIGNED_IN = "proctor_signed_in"
+    PROCTOR_SIGN_IN_FAILED = "proctor_sign_in_failed"
+    PROCTOR_SIGNED_OUT = "proctor_signed_out"
+    PROCTORS_UPDATED = "proctors_updated"
+
+
+class ProctorSource(StrEnum):
+    DISTRIBUTOR = "distributor"  # managed by the coordinator; replaced on every sync
+    LOCAL = "local"  # emergency account made on this master (lab-master-admin); never synced away

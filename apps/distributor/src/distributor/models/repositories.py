@@ -148,6 +148,37 @@ class SessionRepo(_Repo):
         await self.session.execute(delete(t.Session).where(t.Session.expires_at <= now))
 
 
+class ProctorRepo(_Repo):
+    async def labs_by_user(self) -> dict[uuid.UUID, list[str]]:
+        rows = await self.session.execute(
+            select(t.ProctorLab.user_id, t.ProctorLab.lab_id).order_by(t.ProctorLab.lab_id)
+        )
+        out: dict[uuid.UUID, list[str]] = {}
+        for user_id, lab_id in rows.all():
+            out.setdefault(user_id, []).append(lab_id)
+        return out
+
+    async def set_labs(self, user_id: uuid.UUID, lab_ids: Sequence[str]) -> None:
+        """Replace the assignments (inside the caller's transaction, so all or nothing)."""
+        await self.session.execute(delete(t.ProctorLab).where(t.ProctorLab.user_id == user_id))
+        self.session.add_all(t.ProctorLab(user_id=user_id, lab_id=lab) for lab in set(lab_ids))
+        await self.session.flush()
+
+    async def for_lab(self, lab_id: str) -> list[t.User]:
+        """Active proctors assigned to this lab."""
+        stmt = (
+            select(t.User)
+            .join(t.ProctorLab, t.ProctorLab.user_id == t.User.id)
+            .where(
+                t.ProctorLab.lab_id == lab_id,
+                t.User.role == UserRole.PROCTOR,
+                t.User.is_active,
+            )
+            .order_by(t.User.username)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+
 class LoginFailureRepo(_Repo):
     async def record(self, username: str, ip: str) -> None:
         self.session.add(t.LoginFailure(username=username.lower(), ip=ip))

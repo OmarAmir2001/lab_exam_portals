@@ -1,6 +1,7 @@
 """The full loop over the sync API: publish -> pull -> run a wave -> seal -> push -> receipt."""
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -248,3 +249,50 @@ async def test_a_student_signs_in_on_the_master_with_the_password_the_distributo
     await exam.open_wave(package_id, 1, setup["codes"][1])
     status = await exam.sign_in(2, "2026001", passwords["2026001"])
     assert (status["state"], status["student_id"], status["seat"]) == ("checked_in", "2026001", 2)
+
+
+async def test_proctors_from_the_coordinator_sign_in_at_their_lab_until_removed(
+    setup, settings
+) -> None:
+    from distributor.controllers.admin import AdminController
+    from distributor.enums import UserRole
+    from distributor.models.repositories import UserRepo
+    from distributor.security import Passwords
+    from httpx import ASGITransport, AsyncClient
+    from master.web.admin_app import create_admin_app
+
+    from tests.master.conftest import PROCTOR
+
+    password = "proctor-password-7"  # made up for the test
+    async with setup["db"].sessionmaker() as session:
+        admin = AdminController(session, settings, Passwords(settings))
+        await admin.create_user(
+            "coord", "amal.p", "Amal (proctor)", UserRole.PROCTOR, password, [LAB_ID]
+        )
+    runtime, worker = setup["runtime"], setup["worker"]
+    report = await worker.run_once()
+    assert not report.errors
+
+    def station() -> AsyncClient:
+        return AsyncClient(
+            transport=ASGITransport(app=create_admin_app(runtime), client=(PROCTOR, 40000)),
+            base_url="https://master",
+        )
+
+    proctor = station()
+    signed = await proctor.post("/login", data={"username": "amal.p", "password": password})
+    assert signed.status_code == 303 and (await proctor.get("/")).status_code == 200
+
+    async with setup["db"].sessionmaker() as session:
+        user = await UserRepo(session).by_username("amal.p")
+    async with setup["db"].sessionmaker() as session:
+        await AdminController(session, settings, Passwords(settings)).set_active(
+            uuid.uuid4(),  # the coordinator (any other account)
+            "coord",
+            user.id,
+            False,  # the coordinator removes access
+        )
+    await worker.run_once()
+    assert (await proctor.get("/")).status_code == 303  # signed out at the lab too
+    again = await station().post("/login", data={"username": "amal.p", "password": password})
+    assert again.status_code == 401

@@ -1,0 +1,38 @@
+{% from "_ui.html" import icon, alert %}
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Proctor · {{ runtime.lab.lab_id }} · Momtahan</title>
+  <link rel="stylesheet" href="/static/build/momtahan.css">
+</head>
+<body class="flex min-h-dvh flex-col bg-surface">
+<main id="main" class="flex flex-1 items-center justify-center px-gutter py-xl">
+  <section class="card flex w-full max-w-form flex-col gap-md p-xl" aria-labelledby="login-h">
+    <div class="flex items-center gap-sm">
+      <span class="flex size-10 items-center justify-center rounded-md bg-primary-container text-on-primary">{{ icon("shield", cls="size-5") }}</span>
+      <div class="flex flex-col"><h1 id="login-h" class="page-title">Proctor sign-in</h1><span class="text-body-sm text-on-surface-variant">Lab {{ runtime.lab.lab_id }}</span></div>
+    </div>
+    {% if error == "too_many_attempts" %}
+      {{ alert("danger", "Too many wrong tries. Wait a few minutes, then try again.") }}
+    {% elif error %}
+      <div id="login-error">{{ alert("danger", "That username and password don't match a proctor of this lab.") }}</div>
+    {% endif %}
+    <form method="post" action="/login" class="flex flex-col gap-md" novalidate>
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field">
+        <label class="label" for="username">Username</label>
+        <input class="input" id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="off" spellcheck="false" value="{{ username or '' }}" {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %} autofocus>
+      </div>
+      <div class="field">
+        <label class="label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" required maxlength="256" autocomplete="current-password" {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %}>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ icon("lock_open") }}Sign in</button>
+    </form>
+    <p class="help">Your account comes from the exam coordinator. Ask them if you can't sign in; lab IT can make an emergency account on this master.</p>
+  </section>
+</main>
+</body>
+</html>

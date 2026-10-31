@@ -118,6 +118,32 @@ async def receive_results(
     return {"signal": Signal.OK.value, "receipt": base64.b64encode(receipt).decode("ascii")}
 
 
+PROCTORS_FORMAT_VERSION = 1
+
+
+@router.get("/proctors")
+async def proctors(
+    lab_id: str = Depends(signed_lab),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """Who may sign in on this lab's proctor screen: usernames, names and password hashes
+    (Argon2id) only, never passwords. Over mutual TLS, to the lab's enrolled master only."""
+    rows = await SyncController(session, settings).proctors(lab_id)
+    return {
+        "format_version": PROCTORS_FORMAT_VERSION,
+        "lab_id": lab_id,
+        "proctors": [
+            {
+                "username": u.username,
+                "display_name": u.display_name,
+                "password_hash": u.password_hash,
+            }
+            for u in rows
+        ],
+    }
+
+
 @router.post("/lab-status")
 async def lab_status(
     request: Request,

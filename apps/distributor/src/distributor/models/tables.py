@@ -67,6 +67,16 @@ class User(Base):
     created_at: Mapped[datetime] = _created()
 
 
+class ProctorLab(Base):
+    """Which labs' proctor screens a proctor may sign in to."""
+
+    __tablename__ = "proctor_labs"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), primary_key=True)
+
+
 class Session(Base):
     __tablename__ = "sessions"
     id: Mapped[uuid.UUID] = _uuid_pk()

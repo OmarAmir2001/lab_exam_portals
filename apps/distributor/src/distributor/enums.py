@@ -4,6 +4,7 @@ from enum import StrEnum
 class UserRole(StrEnum):
     DOCTOR = "doctor"
     ADMIN = "admin"
+    PROCTOR = "proctor"  # signs in only on the proctor screens of the labs assigned to them
 
 
 class UploadStatus(StrEnum):

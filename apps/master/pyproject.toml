@@ -15,10 +15,12 @@ dependencies = [
     "pyyaml>=6.0.3",
     "pydantic-settings>=2.16.1",
     "python-multipart>=0.0.32",
+    "argon2-cffi>=25.1.0",
 ]
 
 [project.scripts]
 lab-master = "master.serve:main"
+lab-master-admin = "master.admin_cli:main"
 
 [tool.uv.sources]
 exam-core = { workspace = true }

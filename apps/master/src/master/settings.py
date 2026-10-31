@@ -88,6 +88,12 @@ class Settings(DatabaseSettings):
     SIGN_IN_LOCK_MINUTES: int = Field(10, ge=1, le=240)
     SIGN_IN_PARALLEL_CHECKS: int = Field(4, ge=1, le=64)  # password checks at once (CPU, memory)
 
+    # --- proctor sign-in (accounts come from the distributor) -------------------------------
+    PROCTOR_SESSION_HOURS: int = Field(12, ge=1, le=24)  # one exam day
+    PROCTOR_LOGIN_MAX_FAILURES: int = Field(5, ge=1, le=100)  # per username, then per address x4
+    PROCTOR_LOGIN_WINDOW_MINUTES: int = Field(15, ge=1, le=240)
+    PROCTOR_COOKIE_SECURE: bool = True  # False only for plain-http demos
+
     # --- backups ----------------------------------------------------------------------------
     BACKUP_DIR: Path | None = None  # default DATA_DIR/backups; better: a second disk
     BACKUP_EVERY_MINUTES: int = Field(5, ge=0, le=120)  # while a wave runs; 0 = off

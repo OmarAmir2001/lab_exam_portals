@@ -15,10 +15,13 @@ from typing import Any
 from exam_core.keys import KeyRole, PrivateKeyBundle, PublicKeyBundle
 from exam_core.package import PackagePool
 from exam_core.timer import MasterClock
+from exam_core.tokens import TokenSigner, load_or_create_secret
 
 from master.db import Database
 from master.lab_config import LabPcs
 from master.settings import Settings
+
+TOKEN_SECRET_FILE = "token-secret.key"  # noqa: S105 - a file name, not a secret
 
 
 class StartupError(RuntimeError):
@@ -64,6 +67,10 @@ class Runtime:
     pools: dict[tuple[str, int], PackagePool] = field(default_factory=dict)
     sync: SyncStatus = field(default_factory=SyncStatus)
     password_checks: asyncio.Semaphore = field(init=False)
+    tokens: TokenSigner = field(init=False)
 
     def __post_init__(self) -> None:
         self.password_checks = asyncio.Semaphore(self.settings.SIGN_IN_PARALLEL_CHECKS)
+        # signs proctors' and students' session tokens; a private file, made on the first start
+        secret = load_or_create_secret(self.settings.DATA_DIR / TOKEN_SECRET_FILE)
+        self.tokens = TokenSigner(secret, f"momtahan-master:{self.settings.LAB_ID}")

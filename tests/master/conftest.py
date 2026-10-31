@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import os
+import secrets
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -243,6 +244,27 @@ def client_for(app, address: str) -> AsyncClient:
     return AsyncClient(
         transport=ASGITransport(app=app, client=(address, 40000)), base_url="http://master"
     )
+
+
+PROCTOR_USER = "proctor.test"
+PROCTOR_PASSWORD = secrets.token_urlsafe(16)  # made up per test run
+
+
+async def proctor_client(runtime: Runtime, address: str = PROCTOR) -> AsyncClient:
+    """A signed-in proctor at the proctor station (a local account made for the test)."""
+    from master.controllers.proctors import ProctorService
+    from master.web.admin_app import create_admin_app
+
+    await ProctorService(runtime).add_local(PROCTOR_USER, "Test Proctor", PROCTOR_PASSWORD)
+    client = AsyncClient(
+        transport=ASGITransport(app=create_admin_app(runtime), client=(address, 40000)),
+        base_url="https://master",  # the session cookie is Secure, as in production
+    )
+    response = await client.post(
+        "/login", data={"username": PROCTOR_USER, "password": PROCTOR_PASSWORD}
+    )
+    assert response.status_code == 303, response.text
+    return client
 
 
 SeatClient = Callable[[int], AsyncClient]

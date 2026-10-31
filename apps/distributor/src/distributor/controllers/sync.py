@@ -10,7 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from distributor.controllers.labs import enrollment_keys
 from distributor.enums import AuditAction
-from distributor.models.repositories import AuditRepo, LabRepo, NonceRepo, PackageRepo, end_read
+from distributor.models import tables as t
+from distributor.models.repositories import (
+    AuditRepo,
+    LabRepo,
+    NonceRepo,
+    PackageRepo,
+    ProctorRepo,
+    end_read,
+)
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
 
@@ -90,6 +98,13 @@ class SyncController:
                 f"lab:{lab_id}", AuditAction.PACKAGE_DOWNLOADED, package_id=package_id
             )
             return package.data
+
+    async def proctors(self, lab_id: str) -> list[t.User]:
+        """The proctors who may sign in at this lab (active, assigned). The master replaces its
+        list with this one, so removing access or a lab reaches it on the next sync."""
+        rows = await ProctorRepo(self.session).for_lab(lab_id)
+        await end_read(self.session)
+        return rows
 
     async def record_lab_status(self, lab_id: str, body: bytes, now: datetime) -> None:
         try:

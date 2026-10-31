@@ -54,6 +54,7 @@ STOP_GRACE_SECONDS = 10
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from demo_kiosk import relay  # noqa: E402 - the script folder isn't a package
+from demo_setup import PASSWORD as DEMO_PASSWORD  # noqa: E402 - one place for the demo password
 
 
 @dataclass
@@ -161,6 +162,28 @@ def prepare(build: bool) -> list[Lab]:
     run(["uv", "run", "alembic", "upgrade", "head"], cwd=DISTRIBUTOR)
     for lab in found:
         run(["uv", "run", "alembic", "upgrade", "head"], cwd=MASTER, env=lab.env)
+    say("Making sure each proctor screen has the demo proctor (proctor / the demo password)")
+    for lab in found:
+        result = subprocess.run(  # noqa: S603 - our own command, password on stdin
+            [
+                str(BIN / "lab-master-admin"),
+                "proctor",
+                "add",
+                "--username",
+                "proctor",
+                "--name",
+                "Demo proctor",
+                "--password-stdin",
+            ],
+            cwd=MASTER,
+            env={**os.environ, **lab.env},
+            input=DEMO_PASSWORD + "\n",
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            fail(f"could not add the demo proctor for {lab.lab_id}: {result.stderr.strip()}")
     return found
 
 

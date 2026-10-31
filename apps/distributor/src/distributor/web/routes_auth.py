@@ -56,9 +56,10 @@ async def login(
             request,
             "login.html",
             {"next": safe_next(next), "signal": exc.signal, "username": username},
-            status_code=status.HTTP_401_UNAUTHORIZED
-            if exc.signal is Signal.BAD_CREDENTIALS
-            else status.HTTP_429_TOO_MANY_REQUESTS,
+            status_code={
+                Signal.BAD_CREDENTIALS: status.HTTP_401_UNAUTHORIZED,
+                Signal.PROCTOR_ACCOUNT: status.HTTP_403_FORBIDDEN,
+            }.get(exc.signal, status.HTTP_429_TOO_MANY_REQUESTS),
         )
     response = RedirectResponse(safe_next(next), status.HTTP_303_SEE_OTHER)
     set_sign_in(response, settings, tokens)

@@ -12,13 +12,11 @@ from master.enums import EventKind, PcStatus
 from master.lab_config import LabPcs
 from master.models import tables as t
 from master.signals import Signal, SignalError
-from master.web.admin_app import create_admin_app
 from master.web.portal_app import create_portal_app
 from sqlalchemy import func, select
 
 from tests.master.conftest import (
     LAB_ID,
-    PROCTOR,
     SEAT_ADDRESSES,
     T0,
     FakeClock,
@@ -26,6 +24,7 @@ from tests.master.conftest import (
     make_package,
     make_settings,
     migrate,
+    proctor_client,
     runtime_for,
 )
 from tests.master.test_admin import CSRF
@@ -121,7 +120,7 @@ async def test_an_old_lab_yaml_is_imported_once(tmp_path: Path) -> None:
 
 async def test_the_proctor_manages_pcs_on_the_lab_pcs_page(lab) -> None:
     await _status(lab, NEW_PC)
-    proctor = client_for(create_admin_app(lab), PROCTOR)
+    proctor = await proctor_client(lab)
     page = await proctor.get("/pcs")
     assert page.status_code == 200 and NEW_PC in page.text and "Waiting for approval" in page.text
     token = CSRF.search(page.text)[1]

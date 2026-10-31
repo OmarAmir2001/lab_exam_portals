@@ -24,6 +24,7 @@ from exam_core.sync_auth import HEADER_NAME, sign_request
 from exam_core.tls import mtls_client_context
 
 from master.controllers.packages import PackageImporter
+from master.controllers.proctors import ProctorService, parse_proctor_list
 from master.enums import EventKind, PcStatus, WaveState
 from master.models.repositories import EventRepo, OutboxRepo, PackageRepo, WaveRepo
 from master.runtime import Runtime
@@ -33,6 +34,7 @@ logger = logging.getLogger("master.sync")
 PACKAGES_PATH = "/api/v1/sync/packages"
 RESULTS_PATH = "/api/v1/sync/results"
 LAB_STATUS_PATH = "/api/v1/sync/lab-status"
+PROCTORS_PATH = "/api/v1/sync/proctors"
 BASE_RETRY = timedelta(seconds=10)
 
 
@@ -149,6 +151,7 @@ class SyncWorker:
         await self._push(report)
         if pulled:  # the link works: also report the PCs (no second copy of a link error)
             await self._report_pcs(report)
+            await self._pull_proctors(report)
         self.rt.sync.last_error = "; ".join(report.errors) or None
         if not report.errors:
             self.rt.sync.last_success_at = self.rt.clock.now()
@@ -208,6 +211,17 @@ class SyncWorker:
                 report.errors.append(f"results {item.results_id[:8]}: {error}")
             else:
                 report.acknowledged.append(item.results_id)
+
+    async def _pull_proctors(self, report: SyncReport) -> None:
+        """Who may sign in on this lab's proctor screen (the coordinator's People page)."""
+        try:
+            response = await self.client.get(PROCTORS_PATH)
+            response.raise_for_status()
+            proctors = parse_proctor_list(response.json(), self.rt.settings.LAB_ID)
+        except (httpx.HTTPError, ValueError) as exc:
+            report.errors.append(f"proctors: {describe_failure(exc)}")
+            return
+        await ProctorService(self.rt).replace_from_distributor(proctors)
 
     async def _report_pcs(self, report: SyncReport) -> None:
         """Tell the distributor how many PCs this lab has (waves are planned on working PCs)."""
