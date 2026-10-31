@@ -93,6 +93,9 @@ class Settings(DatabaseSettings):
     PROCTOR_LOGIN_MAX_FAILURES: int = Field(5, ge=1, le=100)  # per username, then per address x4
     PROCTOR_LOGIN_WINDOW_MINUTES: int = Field(15, ge=1, le=240)
     PROCTOR_COOKIE_SECURE: bool = True  # False only for plain-http demos
+    # --- students' session tokens on the kiosk ----------------------------------------------
+    STUDENT_TOKEN_HOURS: int = Field(12, ge=1, le=24)
+    PORTAL_COOKIE_SECURE: bool = True  # False only for plain-http demos
 
     # --- backups ----------------------------------------------------------------------------
     BACKUP_DIR: Path | None = None  # default DATA_DIR/backups; better: a second disk

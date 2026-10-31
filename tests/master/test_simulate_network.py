@@ -31,7 +31,9 @@ def _free_port() -> int:
 
 
 async def test_simulated_pcs_write_over_real_connections(tmp_path: Path) -> None:
-    settings = make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path, PORTAL_COOKIE_SECURE=False
+    )  # plain http, like a lab without TLS
     settings.LAB_CONFIG_PATH.write_text(
         f"lab_id: {LAB_ID}\nseats:\n" + "".join(f"  {s}: {a}\n" for s, a in PCS.items())
     )

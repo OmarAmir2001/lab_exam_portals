@@ -50,6 +50,7 @@ EVENT_TEXT: dict[str, str] = {
     "checked_in_proctor": "{student} checked in at PC-{seat} by the proctor",
     "sign_in_failed": "Wrong ID or password at PC-{seat}",
     "seat_moved": "{student} moved from PC-{from_seat} to PC-{to_seat}",
+    "pc_reconnected": "{student}'s exam reconnected to PC-{seat}",
     "roster_added": "{student} added to wave {wave} at the desk",
     "session_started": "{student} started",
     "session_submitted": "{student} submitted",

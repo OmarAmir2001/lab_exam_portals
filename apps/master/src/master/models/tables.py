@@ -179,6 +179,9 @@ class ExamSession(Base):
     ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     seat_moves: Mapped[list[Any]] = mapped_column(JsonText, default=list)
     last_seq: Mapped[int] = mapped_column(Integer, default=0)
+    # which browser may act for this session (controllers/seat_access.py)
+    token_bound: Mapped[bool] = mapped_column(Flag, default=False, server_default=text("0"))
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     __table_args__ = (
         UniqueConstraint("package_id", "student_id", name="uq_sessions_student"),
         Index(

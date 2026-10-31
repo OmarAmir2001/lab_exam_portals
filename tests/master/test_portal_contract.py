@@ -15,6 +15,7 @@ from tests.master.conftest import (
     SEAT_ADDRESSES,
     client_for,
     make_package,
+    pc_client,
 )
 
 OPENAPI_FILE = Path(__file__).parents[2] / "apps" / "kiosk" / "openapi.json"
@@ -26,7 +27,7 @@ async def _started(env, seat: int = 1):
     exam = ExamService(env.runtime)
     await exam.open_wave(package_id, 1, sealed.codes[1])
     await exam.check_in(package_id, "s1", seat=seat)
-    portal = client_for(create_portal_app(env.runtime), SEAT_ADDRESSES[seat])
+    portal = pc_client(env.runtime, SEAT_ADDRESSES[seat])
     return package_id, portal
 
 
@@ -51,7 +52,7 @@ async def test_a_student_sees_only_their_own_papers_pictures(env) -> None:
     assert shown.headers["content-type"] == "image/png"
     assert "private" in shown.headers["cache-control"]
 
-    other = client_for(create_portal_app(env.runtime), SEAT_ADDRESSES[2])
+    other = pc_client(env.runtime, SEAT_ADDRESSES[2])
     assert (await other.get(url)).status_code == 404  # another seat, nobody writing
     assert (await portal.get("/api/portal/images/" + "0" * 64)).status_code == 404
     assert (await portal.get("/api/portal/images/NOTHEX")).json() == {"signal": "not_found"}

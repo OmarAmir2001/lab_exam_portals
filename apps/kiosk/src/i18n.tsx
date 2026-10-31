@@ -28,6 +28,9 @@ const en = {
   signInFinished: "You have already finished this exam.",
   signInProblem: "The lab master refused the sign-in. Ask the proctor.",
   signInOffline: "Cannot reach the lab master. Try again in a moment.",
+  signInAgainTitle: "Sign in again to continue",
+  signInAgainBody:
+    "This PC no longer holds your exam session. Sign in again with your ID and exam password: your answers and time are kept. No password? Ask the proctor to reconnect this PC.",
   wrongSeatTitle: "This computer isn't one of this lab's PCs",
   wrongSeatBody: "Tell the proctor. Use one of the lab's own PCs for the exam.",
   pcPendingTitle: "This PC is waiting for the proctor",
@@ -171,6 +174,9 @@ const ar: Record<StringKey, string> = {
   signInFinished: "لقد أنهيت هذا الامتحان بالفعل.",
   signInProblem: "رفض خادم المعمل تسجيل الدخول. اسأل المراقب.",
   signInOffline: "تعذر الوصول إلى خادم المعمل. حاول بعد لحظة.",
+  signInAgainTitle: "سجّل الدخول مرة أخرى للمتابعة",
+  signInAgainBody:
+    "لم يعد هذا الجهاز يحمل جلسة امتحانك. سجّل الدخول مرة أخرى برقمك الجامعي وكلمة مرور الامتحان: إجاباتك ووقتك محفوظة. ليست لديك كلمة مرور؟ اطلب من المراقب إعادة توصيل هذا الجهاز.",
   wrongSeatTitle: "هذا الجهاز ليس من أجهزة هذا المعمل",
   wrongSeatBody: "أخبر المراقب. استخدم أحد أجهزة المعمل للامتحان.",
   pcPendingTitle: "هذا الجهاز ينتظر موافقة المراقب",

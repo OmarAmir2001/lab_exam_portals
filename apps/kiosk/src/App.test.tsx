@@ -69,6 +69,13 @@ describe("students sign in at any PC", () => {
     expect(window.localStorage.getItem("momtahan:lang")).toBe('"ar"'); // the PC's own choice stays
   });
 
+  it("asks to sign in again when this PC no longer holds the exam, then continues", async () => {
+    master.state = "started";
+    master.signInAgain = true;
+    await signIn("ABCD-EFGH");
+    expect(await screen.findByRole("heading", { name: "Question 01" })).toBeTruthy();
+  });
+
   it("can't be sent empty", async () => {
     renderKiosk();
     await screen.findByLabelText("Student ID");

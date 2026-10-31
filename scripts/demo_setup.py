@@ -241,6 +241,7 @@ def master_env(lab_id: str) -> dict[str, str]:
         "MASTER_CLOCK_JUMP_WARN_SECONDS": "2",
         "MASTER_ANSWER_MAX_BYTES": "16384",
         "MASTER_PROCTOR_COOKIE_SECURE": "false",  # the demo's admin port is plain http
+        "MASTER_PORTAL_COOKIE_SECURE": "false",  # and so is its portal
     }
 
 

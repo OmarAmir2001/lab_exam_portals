@@ -94,7 +94,9 @@ class Lab:
                 inner = httpx.ASGITransport(app=lab.portal, client=(address(seat), 40000))
                 return await inner.handle_async_request(request)
 
-        return httpx.AsyncClient(transport=SeatTransport(), base_url="http://master")
+        return httpx.AsyncClient(
+            transport=SeatTransport(), base_url="https://master"
+        )  # Secure cookies, as with TLS
 
 
 class Checkpoint:

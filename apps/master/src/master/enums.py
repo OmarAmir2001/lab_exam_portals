@@ -50,6 +50,7 @@ class EventKind(StrEnum):
     CHECKED_IN = "checked_in"
     SIGN_IN_FAILED = "sign_in_failed"
     SEAT_MOVED = "seat_moved"
+    PC_RECONNECTED = "pc_reconnected"
     ROSTER_ADDED = "roster_added"
     SESSION_STARTED = "session_started"
     SESSION_SUBMITTED = "session_submitted"

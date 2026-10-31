@@ -5,9 +5,8 @@ import re
 import pytest
 from master.controllers.exam import ExamService
 from master.controllers.packages import PackageImporter
-from master.web.portal_app import create_portal_app
 
-from tests.master.conftest import PASSWORDS, SEAT_ADDRESSES, client_for, make_package
+from tests.master.conftest import PASSWORDS, SEAT_ADDRESSES, make_package, pc_client
 
 
 @pytest.fixture
@@ -19,7 +18,7 @@ async def wave_open(env):
 
 
 def _pc(env, seat: int):
-    return client_for(create_portal_app(env.runtime), SEAT_ADDRESSES[seat])
+    return pc_client(env.runtime, SEAT_ADDRESSES[seat])
 
 
 async def _sign_in(env, seat: int, student_id: str, password: str):

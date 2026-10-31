@@ -112,4 +112,22 @@ describe("answer queue", () => {
     expect(sent).toEqual(["good"]);
     expect(queue.snapshot()).toMatchObject({ state: "saved", rejected: ["bad"] });
   });
+
+  it("keeps an answer while this PC must sign in again, then sends it", async () => {
+    let signedIn = false;
+    const sent: string[] = [];
+    const { queue, timers } = setup(async (id, seq) => {
+      if (!signedIn) throw new ApiError(401, "sign_in_again");
+      sent.push(id);
+      return ok(seq);
+    });
+    queue.enqueue("q1", tf(true));
+    await queue.flush();
+    expect(queue.snapshot()).toMatchObject({ state: "retrying", rejected: [] });
+    signedIn = true;
+    timers.shift()?.();
+    await queue.flush();
+    expect(sent).toEqual(["q1"]);
+    expect(queue.snapshot().state).toBe("saved");
+  });
 });
