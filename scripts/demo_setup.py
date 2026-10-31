@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import io
 import os
+import secrets
 import shutil
 import socket
 import sys
@@ -175,7 +176,10 @@ def distributor_env() -> dict[str, str]:
         "DISTRIBUTOR_WEB_HOST": "127.0.0.1",
         "DISTRIBUTOR_WEB_PORT": str(WEB_PORT),
         "DISTRIBUTOR_WEB_ALLOWED_NETWORKS": '["127.0.0.0/8","::1/128","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]',
+        "DISTRIBUTOR_JWT_SECRET": secrets.token_urlsafe(48),
+        "DISTRIBUTOR_ACCESS_TOKEN_MINUTES": "15",
         "DISTRIBUTOR_SESSION_COOKIE_NAME": "exam_session",
+        "DISTRIBUTOR_REFRESH_COOKIE_NAME": "exam_refresh",
         "DISTRIBUTOR_SESSION_COOKIE_SECURE": "false",  # plain http on localhost (demo only)
         "DISTRIBUTOR_SESSION_TTL_MINUTES": "480",
         "DISTRIBUTOR_LOGIN_MAX_FAILURES": "5",
@@ -532,7 +536,8 @@ def main() -> int:
     print("1/5 keys, private CA and certificates ...")
     files = make_files()
     print("2/5 .env files ...")
-    write_env(ROOT / "apps/distributor/.env", distributor_env(), "Distributor (demo)")
+    env = distributor_env()  # once: it holds a freshly generated token secret
+    write_env(ROOT / "apps/distributor/.env", env, "Distributor (demo)")
     write_env(ROOT / "apps/master/.env", master_env("lab-101"), "Lab master for lab-101 (demo)")
     for lab_id in LABS:
         write_env(
@@ -545,7 +550,6 @@ def main() -> int:
     print(
         "4/5 users, subjects, banks, recipes, labs, exams, rosters, packages (about a minute) ..."
     )
-    env = distributor_env()
     os.environ.update(env)  # read exactly as the apps will read their .env
     settings = Settings(_env_file=None)
     seeded = asyncio.run(seed(settings, files["labs"]))

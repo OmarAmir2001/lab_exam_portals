@@ -100,12 +100,13 @@ class UserRepo(_Repo):
 class SessionRepo(_Repo):
     async def create(
         self, user_id: uuid.UUID, token_hash: str, csrf: str, expires_at: datetime
-    ) -> None:
-        self.session.add(
-            t.Session(
-                user_id=user_id, token_hash=token_hash, csrf_token=csrf, expires_at=expires_at
-            )
+    ) -> t.Session:
+        row = t.Session(
+            user_id=user_id, token_hash=token_hash, csrf_token=csrf, expires_at=expires_at
         )
+        self.session.add(row)
+        await self.session.flush()
+        return row
 
     async def active(self, token_hash: str, now: datetime) -> tuple[t.Session, t.User] | None:
         stmt = (
@@ -116,12 +117,27 @@ class SessionRepo(_Repo):
         row = (await self.session.execute(stmt)).first()
         return (row[0], row[1]) if row else None
 
-    async def delete(self, token_hash: str) -> None:
-        await self.session.execute(delete(t.Session).where(t.Session.token_hash == token_hash))
+    async def by_id(self, session_id: uuid.UUID, now: datetime) -> tuple[t.Session, t.User] | None:
+        """The session a token names, if it hasn't ended and its user still has access."""
+        stmt = (
+            select(t.Session, t.User)
+            .join(t.User, t.User.id == t.Session.user_id)
+            .where(t.Session.id == session_id, t.Session.expires_at > now, t.User.is_active)
+        )
+        row = (await self.session.execute(stmt)).first()
+        return (row[0], row[1]) if row else None
 
-    async def confirm(self, token_hash: str, at: datetime) -> None:
+    async def by_previous_hash(self, token_hash: str) -> t.Session | None:
+        return await self.session.scalar(
+            select(t.Session).where(t.Session.previous_token_hash == token_hash)
+        )
+
+    async def delete(self, session_id: uuid.UUID) -> None:
+        await self.session.execute(delete(t.Session).where(t.Session.id == session_id))
+
+    async def confirm(self, session_id: uuid.UUID, at: datetime) -> None:
         await self.session.execute(
-            update(t.Session).where(t.Session.token_hash == token_hash).values(confirmed_at=at)
+            update(t.Session).where(t.Session.id == session_id).values(confirmed_at=at)
         )
 
     async def delete_for_user(self, user_id: uuid.UUID) -> None:

@@ -77,7 +77,13 @@ class Session(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # last time the person re-entered their password ("confirm your password" for sensitive actions)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    __table_args__ = (Index("ix_sessions_user_id", "user_id"),)
+    # The refresh token rotates on every use; the one before is kept to spot a stolen copy.
+    previous_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        Index("ix_sessions_user_id", "user_id"),
+        Index("ix_sessions_previous_token_hash", "previous_token_hash"),
+    )
 
 
 class LoginFailure(Base):

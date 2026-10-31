@@ -45,6 +45,7 @@ class AuditAction(StrEnum):
     LAB_RESTORED = "lab_restored"
     EXAM_PLAN_UPLOADED = "exam_plan_uploaded"
     EXAM_PLAN_APPLIED = "exam_plan_applied"
+    REFRESH_TOKEN_REUSED = "refresh_token_reused"  # noqa: S105 - an audit event name
     ROSTER_IMPORTED = "roster_imported"
     PACKAGES_BUILT = "packages_built"
     PACKAGES_PUBLISHED = "packages_published"
