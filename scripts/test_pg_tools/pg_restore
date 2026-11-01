@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Tests only: PostgreSQL 16's pg_restore (the test server's major version) run in a container on the
+# test database's Docker network, so the backup tests do a real dump and restore without a
+# local client install. scripts/check.sh points MOMTAHAN_TEST_PG_BIN_DIR here.
+set -euo pipefail
+args=()
+for a in "$@"; do args+=("${a//127.0.0.1:55432/postgres:5432}"); done
+exec docker run --rm -i --network lab-exam-test_default -e PGPASSWORD postgres:16-alpine pg_restore "${args[@]}"

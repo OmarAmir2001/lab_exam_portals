@@ -102,6 +102,8 @@ class Settings(DatabaseSettings):
     BACKUP_DIR: Path | None = None  # default DATA_DIR/backups; better: a second disk
     BACKUP_EVERY_MINUTES: int = Field(5, ge=0, le=120)  # while a wave runs; 0 = off
     BACKUP_KEEP: int = Field(48, ge=1, le=1000)  # newest automatic copies kept
+    # restore keys' public files for `lab-master-admin backup export` (docs/BACKUPS.md)
+    BACKUP_RESTORE_KEYS: list[Path] = Field(default_factory=list, max_length=8)
 
     # --- monitoring (docs/MONITORING.md) --------------------------------------------------
     LOG_FORMAT: LogFormat = LogFormat.TEXT  # json: one object per line, for a log collector

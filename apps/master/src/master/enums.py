@@ -57,6 +57,7 @@ class EventKind(StrEnum):
     SESSION_LOCKED = "session_locked"
     RESULTS_UPLOADED = "results_uploaded"
     RESULTS_ACKNOWLEDGED = "results_acknowledged"
+    RESULTS_RESEND = "results_resend"  # lab IT: send acknowledged results again (dist. restore)
     SYNC_FAILED = "sync_failed"
     CLOCK_JUMP = "clock_jump"
     CLOCK_BEHIND_FLOOR = "clock_behind_floor"

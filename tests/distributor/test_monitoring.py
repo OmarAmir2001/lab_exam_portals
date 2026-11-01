@@ -72,3 +72,20 @@ async def test_labs_last_contact_and_overdue_waves_are_published(db, settings) -
     assert 'momtahan_lab_last_contact_timestamp_seconds{lab="lab-a"}' in text
     assert 'momtahan_lab_enrolled{lab="lab-b"} 1.0' in text
     OPS.snapshot = None
+
+
+async def test_backup_age_and_the_last_restore_test_are_published(db, settings, tmp_path) -> None:
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    (folder / "distributor-20261101-020000.mbk").write_bytes(b"x")
+    (folder / "restore-test.json").write_text(
+        '{"archive": "distributor-20261101-020000.mbk", "at": "2026-11-01T03:00:00+00:00", '
+        '"ok": false, "error": "pg_restore failed"}'
+    )
+    app = create_web_app(settings.model_copy(update={"BACKUP_DIR": folder}))
+    app.state.db = db
+    await refresh_ops(app, settings.model_copy(update={"BACKUP_DIR": folder}))
+    text = generate_latest(REGISTRY).decode()
+    assert "momtahan_backup_last_archive_timestamp_seconds" in text
+    assert "momtahan_backup_restore_test_ok 0.0" in text  # the failure reaches the alert
+    OPS.snapshot = None

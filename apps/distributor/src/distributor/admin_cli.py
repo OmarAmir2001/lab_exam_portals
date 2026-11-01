@@ -13,10 +13,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from exam_core.archive import ArchiveFacts, RestoreKey, load_restore_public
 from exam_core.keys import PublicKeyBundle
+from nacl.signing import VerifyKey
 from pydantic import ValidationError
+from sqlalchemy import text
 
-from distributor.backup import BackupError, backup_database
+from distributor.backup import (
+    BackupError,
+    export_database,
+    latest_archive,
+    restore_database,
+    restore_test,
+    verify_archive_file,
+)
 from distributor.controllers.auth import AuthController
 from distributor.controllers.exams import ExamController, ExamError
 from distributor.controllers.labs import LabController, LabError
@@ -191,18 +201,130 @@ async def _publish(settings: Settings, args: argparse.Namespace) -> None:
     await _with_session(settings, work)
 
 
-async def _backup(settings: Settings, args: argparse.Namespace) -> None:
-    folder = args.out or settings.BACKUP_DIR
+def _passphrase(args: argparse.Namespace, *, new: bool) -> str:
+    """From --passphrase-file (automated restore tests), else the prompt (twice for a new key)."""
+    if getattr(args, "passphrase_file", None):
+        return Path(args.passphrase_file).read_text().rstrip("\n")
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\n")
+    first = getpass.getpass("Restore key passphrase: ")
+    if new and getpass.getpass("Repeat: ") != first:
+        raise ValueError("the passphrases do not match")
+    return first
+
+
+def _trusted(settings: Settings, args: argparse.Namespace) -> list[VerifyKey]:
+    """The distributor's own key, plus a previous one given with --signer (after a key change)."""
+    keys = [load_distributor_keys(settings.DISTRIBUTOR_KEYS_PATH).public().verify_key()]
+    if getattr(args, "signer", None):
+        keys.append(PublicKeyBundle.model_validate_json(Path(args.signer).read_text()).verify_key())
+    return keys
+
+
+def _backup_folder(settings: Settings, given: Path | None) -> Path:
+    folder = given or settings.BACKUP_DIR
     if folder is None:
         raise ValueError("give --out or set DISTRIBUTOR_BACKUP_DIR")
-    target = await backup_database(
-        settings.DATABASE_URL.get_secret_value(),
-        Path(folder),
-        keep_days=settings.BACKUP_KEEP_DAYS,
-        pg_dump=args.pg_dump,
-        now=datetime.now(UTC),
+    return Path(folder)
+
+
+async def _schema_revision(settings: Settings) -> str | None:
+    db = open_database(settings)
+    try:
+        async with db.engine.connect() as conn:
+            return await conn.scalar(text("SELECT version_num FROM alembic_version"))
+    finally:
+        await db.close()
+
+
+async def _export(settings: Settings, folder: Path, keep_days: int | None) -> Path:
+    keys = load_distributor_keys(settings.DISTRIBUTOR_KEYS_PATH)
+    facts = ArchiveFacts(
+        kind="distributor-database",
+        source_id="distributor",
+        content="pg_dump-custom",
+        schema_revision=await _schema_revision(settings),
+        app_version=settings.APP_VERSION,
     )
-    print(f"backup written: {target} ({target.stat().st_size} bytes)")
+    return await export_database(
+        settings.DATABASE_URL.get_secret_value(),
+        folder,
+        facts=facts,
+        recipients=[load_restore_public(p) for p in settings.BACKUP_RESTORE_KEYS],
+        signer=keys.signing_key(),
+        pg_dump=settings.pg_tool("pg_dump"),
+        now=datetime.now(UTC),
+        keep_days=keep_days,
+    )
+
+
+async def _backup(settings: Settings, args: argparse.Namespace) -> None:
+    target = await _export(settings, _backup_folder(settings, args.out), settings.BACKUP_KEEP_DAYS)
+    print(f"backup written: {target} ({target.stat().st_size} bytes, encrypted and signed)")
+
+
+async def _backup_key(settings: Settings, args: argparse.Namespace) -> None:
+    out = Path(args.out)
+    out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private, public = out / "restore-key.private.json", out / "restore-key.public.json"
+    key = RestoreKey.generate()
+    key.save(private, public, _passphrase(args, new=True))
+    print(f"restore key {key.fingerprint}")
+    print(f"  {public}: copy to the server, list it in DISTRIBUTOR_BACKUP_RESTORE_KEYS")
+    print(f"  {private}: keep OFF the server (e.g. two USB drives in a safe), with the passphrase")
+
+
+async def _backup_verify(settings: Settings, args: argparse.Namespace) -> None:
+    info = verify_archive_file(Path(args.file), _trusted(settings, args))
+    print(f"{args.file}: signature OK (signed by {info.signer_fingerprint})")
+    print(f"  {info.facts.kind} from {info.facts.source_id}, made {info.created_at.isoformat()}")
+    size = f"{info.plaintext_bytes} bytes in {info.chunks} chunks"
+    print(f"  schema {info.facts.schema_revision}, {size}")
+    print("  sealed for restore keys: " + ", ".join(info.recipient_fingerprints))
+
+
+async def _backup_test(settings: Settings, args: argparse.Namespace) -> None:
+    folder = settings.BACKUP_DIR
+    archive = Path(args.file) if args.file else (latest_archive(folder) if folder else None)
+    if archive is None:
+        raise ValueError("give an archive, or set DISTRIBUTOR_BACKUP_DIR to test the newest")
+    key = RestoreKey.load(Path(args.restore_key), _passphrase(args, new=False))
+    server = settings.RESTORE_TEST_SERVER_URL
+    result = await restore_test(
+        archive,
+        trusted=_trusted(settings, args),
+        restore_key=key.private_key,
+        database_url=settings.DATABASE_URL.get_secret_value(),
+        server_url=server.get_secret_value() if server else None,
+        pg_restore=settings.pg_tool("pg_restore"),
+        now=datetime.now(UTC),
+        state_dir=folder,
+    )
+    if not result.ok:
+        raise BackupError(f"restore test FAILED for {archive.name}: {result.error}")
+    counts = ", ".join(f"{n} {t}" for t, n in result.rows.items())
+    print(f"restore test passed for {archive.name}: schema {result.schema_revision}; {counts}")
+
+
+async def _restore(settings: Settings, args: argparse.Namespace) -> None:
+    folder = _backup_folder(settings, None)
+    key = RestoreKey.load(Path(args.restore_key), _passphrase(args, new=False))
+    info, safety = await restore_database(
+        Path(args.file),
+        trusted=_trusted(settings, args),
+        restore_key=key.private_key,
+        database_url=settings.DATABASE_URL.get_secret_value(),
+        confirm=args.confirm,
+        pg_restore=settings.pg_tool("pg_restore"),
+        safety_export=lambda: _export(settings, folder, None),
+        log_dir=folder,
+        actor=getpass.getuser(),
+    )
+    made = info.created_at.isoformat()
+    print(f"restored {args.file} (made {made}, schema {info.facts.schema_revision})")
+    print(f"the database as it was before is in {safety}")
+    print("next: in apps/distributor run `uv run alembic upgrade head` (does nothing if current),")
+    print("      then start distributor-web and distributor-sync")
 
 
 async def _wave_codes(settings: Settings, args: argparse.Namespace) -> None:
@@ -284,11 +406,29 @@ def build_parser() -> argparse.ArgumentParser:
     p = command("wave-codes", _wave_codes, "show the wave codes for the coordinator (logged)")
     p.add_argument("--exam", required=True)
 
-    p = command(
-        "backup", _backup, "dump the database to a private file and prune old dumps (nightly)"
-    )
+    p = command("backup", _backup, "write an encrypted, signed backup archive (nightly)")
     p.add_argument("--out", type=Path, help="folder (default DISTRIBUTOR_BACKUP_DIR)")
-    p.add_argument("--pg-dump", default="pg_dump", help="path to pg_dump, if not on PATH")
+
+    p = command("backup-key", _backup_key, "make a restore key (once; keep it off the server)")
+    p.add_argument("action", choices=["create"])
+    p.add_argument("--out", required=True, help="folder for the two key files")
+
+    p = command("backup-verify", _backup_verify, "check an archive's signature (no key needed)")
+    p.add_argument("file")
+    p.add_argument("--signer", help="a previous distributor public.json, after a key change")
+
+    p = command("backup-test", _backup_test, "restore an archive into a throwaway database")
+    p.add_argument("file", nargs="?", help="default: the newest in DISTRIBUTOR_BACKUP_DIR")
+    p.add_argument("--restore-key", required=True, help="restore-key.private.json")
+    p.add_argument("--passphrase-file", help="read the passphrase from this file")
+    p.add_argument("--signer", help="a previous distributor public.json, after a key change")
+
+    p = command("restore", _restore, "replace the database from an archive (services stopped)")
+    p.add_argument("file")
+    p.add_argument("--restore-key", required=True, help="restore-key.private.json")
+    p.add_argument("--confirm", required=True, help="the database's name, to confirm")
+    p.add_argument("--passphrase-file", help="read the passphrase from this file")
+    p.add_argument("--signer", help="a previous distributor public.json, after a key change")
     return parser
 
 

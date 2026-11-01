@@ -24,6 +24,8 @@ MESSAGES: dict[Signal, str] = {
     Signal.SEAT_IN_USE: "Another PC already has that seat number.",
     Signal.PC_PENDING: "This PC is waiting for approval.",
     Signal.PC_OUT_OF_SERVICE: "This PC is out of service.",
+    Signal.BACKUP_FAILED: "The backup copy failed its check and was not kept. Try again; if it "
+    "fails again, the backup disk may be failing: call lab IT. The exam itself is not affected.",
 }
 
 
@@ -57,6 +59,7 @@ EVENT_TEXT: dict[str, str] = {
     "session_locked": "Time ran out for {student}",
     "results_uploaded": "Wave {wave} results sent to the distributor",
     "results_acknowledged": "The distributor confirmed wave {wave} results",
+    "results_resend": "Sealed results set to be sent to the distributor again (lab IT)",
     "sync_failed": "Couldn't reach the distributor (it retries on its own)",
     "clock_jump": "This computer's clock jumped (the exam timer ignores it)",
     "clock_behind_floor": "This computer's clock was behind (the exam timer ignores it)",

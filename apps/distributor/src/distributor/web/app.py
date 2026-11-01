@@ -1,6 +1,7 @@
 """The doctors' web app (Jinja2 + HTMX). Restricted to the institute network by settings."""
 
 import asyncio
+import dataclasses
 import ipaddress
 import logging
 import uuid
@@ -13,6 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from distributor.backup import backup_status
 from distributor.controllers.ops import ops_snapshot
 from distributor.controllers.retention import run_auto_purge
 from distributor.db import open_database
@@ -115,11 +117,15 @@ class GuardMiddleware(BaseHTTPMiddleware):
 async def refresh_ops(app: FastAPI, settings: Settings) -> None:
     """Read the operational snapshot for the metrics listener (one short read)."""
     async with app.state.db.sessionmaker() as session:
-        OPS.snapshot = await ops_snapshot(
+        snapshot = await ops_snapshot(
             session,
             datetime.now(UTC),
             timedelta(minutes=settings.LOGIN_FAILURE_WINDOW_MINUTES),
         )
+    if settings.BACKUP_DIR is not None:
+        status = await asyncio.to_thread(backup_status, settings.BACKUP_DIR)
+        snapshot = dataclasses.replace(snapshot, backups=status)
+    OPS.snapshot = snapshot
 
 
 async def _ops_loop(app: FastAPI, settings: Settings) -> None:

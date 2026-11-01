@@ -62,6 +62,12 @@ alone is weak on a shared network, so each exam session is also bound to one bro
 - Answers the kiosk couldn't save while it had to sign in again stay on the PC and are sent
   once the student is back.
 
+## Backups
+
+Database backups leave the servers, so each archive is encrypted to restore keys whose private
+halves are kept offline, and signed by the service that made it; restores check the signature
+before decrypting anything. Details: [BACKUPS.md](BACKUPS.md).
+
 ## Not covered by tokens (by design)
 
 - **Master ↔ distributor:** mutual TLS plus per-request Ed25519 signatures and single-use nonces

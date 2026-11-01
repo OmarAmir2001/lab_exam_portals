@@ -40,6 +40,7 @@ class Signal(StrEnum):
     ALREADY_ON_ROSTER = "already_on_roster"
     CSRF_FAILED = "csrf_failed"
     FORBIDDEN = "forbidden"
+    BACKUP_FAILED = "backup_failed"  # the copy failed its integrity check; nothing was kept
 
 
 class SignalError(Exception):

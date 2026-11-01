@@ -4,11 +4,20 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from master.controllers.backup import AUTO_PREFIX, AutoBackup, backup_database
+from master.controllers.backup import (
+    AUTO_PREFIX,
+    REQUIRED_TABLES,
+    AutoBackup,
+    backup_database,
+)
 
 
 def _database(path: Path) -> Path:
+    """A stand-in with the tables every master database has (copies are checked for them)."""
     with sqlite3.connect(path) as db:
+        for table in REQUIRED_TABLES:
+            if table != "answers":
+                db.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)")
         db.execute("CREATE TABLE answers (id INTEGER PRIMARY KEY, value TEXT)")
         db.execute("INSERT INTO answers (value) VALUES ('kept')")
     return path

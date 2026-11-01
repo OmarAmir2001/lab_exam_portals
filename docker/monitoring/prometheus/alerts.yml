@@ -37,6 +37,27 @@ groups:
           summary: "{{ $value }} failed sign-ins on the doctors' pages in the lockout window"
           action: "Someone may be guessing passwords: check the audit log and the addresses in the log."
 
+  - name: backups
+    rules:
+      - alert: BackupMissing
+        expr: time() - momtahan_backup_last_archive_timestamp_seconds > 26 * 3600
+        labels: {severity: critical}
+        annotations:
+          summary: "No distributor backup archive in over 26 hours"
+          action: "Run `distributor-admin backup` and check the nightly timer and its log (docs/BACKUPS.md)."
+      - alert: RestoreTestFailed
+        expr: momtahan_backup_restore_test_ok == 0
+        labels: {severity: critical}
+        annotations:
+          summary: "The last restore test failed: the backups may not restore"
+          action: "Run `distributor-admin backup-test` by hand and read its error (docs/BACKUPS.md)."
+      - alert: RestoreTestOverdue
+        expr: time() - momtahan_backup_restore_test_timestamp_seconds > 8 * 86400
+        labels: {severity: warning}
+        annotations:
+          summary: "No restore test for over 8 days"
+          action: "Run the weekly restore test (docs/BACKUPS.md); an untested backup is a guess."
+
   - name: labs
     rules:
       - alert: LabMasterQuiet

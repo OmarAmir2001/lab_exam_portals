@@ -65,10 +65,17 @@ class Settings(DatabaseSettings):
     # How often distributor-web checks for results due for removal. It only removes anything if
     # the coordinator switched automatic removal on (Admin console -> Settings); off by default.
     RETENTION_CHECK_MINUTES: int = Field(60, ge=5, le=1440)
-    # `distributor-admin backup` (nightly): where dumps go and how long they are kept. Keep them
-    # no longer than the results retention period; put the folder on an encrypted disk.
+    # `distributor-admin backup` (nightly, docs/BACKUPS.md): encrypted, signed archives. Keep
+    # them no longer than the results retention period, and copy them off the server.
     BACKUP_DIR: Path | None = None
     BACKUP_KEEP_DAYS: int = Field(30, ge=1, le=3650)
+    # public files of the restore keys each archive is sealed to (`backup-key create`); the
+    # private halves stay off this server. Backups refuse to run without one.
+    BACKUP_RESTORE_KEYS: list[Path] = Field(default_factory=list, max_length=8)
+    PG_BIN_DIR: Path | None = None  # pg_dump / pg_restore of the server's major version
+    # where restore tests create their throwaway database (needs CREATEDB); default: the
+    # DATABASE_URL server's `postgres` database
+    RESTORE_TEST_SERVER_URL: SecretStr | None = None
     LOGIN_FAILURE_WINDOW_MINUTES: int = Field(15, gt=0)
     ARGON2_TIME_COST: int = Field(3, ge=1)
     ARGON2_MEMORY_COST_KIB: int = Field(65536, ge=8192)
@@ -135,6 +142,16 @@ class Settings(DatabaseSettings):
         if (self.WEB_METRICS_PORT or self.SYNC_METRICS_PORT) and self.METRICS_TOKEN is None:
             raise ValueError("a metrics port needs METRICS_TOKEN (32+ random characters)")
         return self
+
+    @field_validator("BACKUP_RESTORE_KEYS")
+    @classmethod
+    def _absolute_list(cls, value: list[Path]) -> list[Path]:
+        if any(not p.is_absolute() for p in value):
+            raise ValueError("must be absolute paths")
+        return value
+
+    def pg_tool(self, name: str) -> str:
+        return str(self.PG_BIN_DIR / name) if self.PG_BIN_DIR else name
 
     @field_validator(
         "DISTRIBUTOR_KEYS_PATH", "SYNC_TLS_CERT", "SYNC_TLS_KEY", "SYNC_TLS_CA", "SYNC_TLS_CRL"
