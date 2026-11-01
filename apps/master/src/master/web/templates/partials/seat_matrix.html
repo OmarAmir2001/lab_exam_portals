@@ -2,7 +2,7 @@
    (true on a live refresh: the counts ride along out-of-band). #}
 {% from "_ui.html" import icon, person_badge, clock %}
 {% set people = w.people %}
-<ul class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-sm" aria-label="Seats">
+<ul class="grid grid-cols-2 gap-sm sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" aria-label="Seats">
   {% for s in w.seats %}
   {% set p = s.person %}
   {% set o = s.other_wave %}
