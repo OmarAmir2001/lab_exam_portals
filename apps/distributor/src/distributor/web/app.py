@@ -1,12 +1,11 @@
 """The doctors' web app (Jinja2 + HTMX). Restricted to the institute network by settings."""
 
 import asyncio
-import contextlib
 import ipaddress
 import logging
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request, status
@@ -14,8 +13,10 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from distributor.controllers.ops import ops_snapshot
 from distributor.controllers.retention import run_auto_purge
 from distributor.db import open_database
+from distributor.metrics import OPS, HttpMetrics
 from distributor.security import Passwords
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
@@ -111,16 +112,37 @@ class GuardMiddleware(BaseHTTPMiddleware):
         return parts.netloc == request.headers.get("host") and parts.scheme in ("http", "https")
 
 
+async def refresh_ops(app: FastAPI, settings: Settings) -> None:
+    """Read the operational snapshot for the metrics listener (one short read)."""
+    async with app.state.db.sessionmaker() as session:
+        OPS.snapshot = await ops_snapshot(
+            session,
+            datetime.now(UTC),
+            timedelta(minutes=settings.LOGIN_FAILURE_WINDOW_MINUTES),
+        )
+
+
+async def _ops_loop(app: FastAPI, settings: Settings) -> None:
+    while True:
+        try:
+            await refresh_ops(app, settings)
+        except Exception:  # monitoring must never take the pages down; the next pass retries
+            logger.exception("metrics.refresh_failed")
+        await asyncio.sleep(settings.METRICS_REFRESH_SECONDS)
+
+
 def create_web_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if getattr(app.state, "db", None) is None:  # tests may inject their own
             app.state.db = open_database(settings)
-        retention = asyncio.create_task(_retention_loop(app, settings))
+        tasks = [asyncio.create_task(_retention_loop(app, settings))]
+        if settings.WEB_METRICS_PORT is not None:
+            tasks.append(asyncio.create_task(_ops_loop(app, settings)))
         yield
-        retention.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await retention
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await app.state.db.close()
 
     app = FastAPI(
@@ -135,6 +157,7 @@ def create_web_app(settings: Settings) -> FastAPI:
     app.state.passwords = Passwords(settings)
     app.state.db = None
     app.add_middleware(GuardMiddleware, settings=settings)
+    app.add_middleware(HttpMetrics)  # outermost: also times refusals by the guard
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(health.router)
     app.include_router(routes_auth.router)

@@ -19,6 +19,7 @@ from master.controllers.exam import ExamService
 from master.controllers.pcs import PcService
 from master.controllers.seat_access import COOKIE, COOKIE_PATH, SeatAccess
 from master.enums import PcStatus
+from master.metrics import HttpMetrics
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
 from master.web.common import SecurityHeaders, get_runtime
@@ -216,6 +217,7 @@ def create_portal_app(runtime: Runtime) -> FastAPI:
     app.state.runtime = runtime
     app.add_middleware(SecurityHeaders)
     app.add_middleware(StudentCookie, runtime=runtime)
+    app.add_middleware(HttpMetrics, listener="portal")  # outermost: times refusals too
     app.include_router(router)
 
     @app.get("/api/v1/health")

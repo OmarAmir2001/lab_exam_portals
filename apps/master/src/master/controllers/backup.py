@@ -11,7 +11,7 @@ import logging
 import sqlite3
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -39,6 +39,12 @@ async def backup_database(
     await asyncio.to_thread(_backup, source, target)
     target.chmod(0o600)
     return target
+
+
+def latest_backup_time(backup_dir: Path) -> datetime | None:
+    """When the newest copy (manual or automatic) was written, or None if there is none."""
+    times = [p.stat().st_mtime for p in backup_dir.glob(f"{MANUAL_PREFIX}*.db")]
+    return datetime.fromtimestamp(max(times), UTC) if times else None
 
 
 class AutoBackup:

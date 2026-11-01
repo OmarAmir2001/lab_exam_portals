@@ -24,6 +24,7 @@ from master.controllers.exam import ExamService
 from master.controllers.pcs import PcService
 from master.controllers.proctors import ProctorService, ProctorSignedIn
 from master.enums import EventKind, PcStatus
+from master.metrics import HttpMetrics
 from master.models.repositories import EventRepo, OutboxRepo, PackageRepo
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
@@ -527,6 +528,7 @@ def create_admin_app(runtime: Runtime) -> FastAPI:
     app.state.sync_now = None
     app.add_middleware(ProctorOnly, runtime=runtime)
     app.add_middleware(SecurityHeaders)
+    app.add_middleware(HttpMetrics, listener="admin")  # outermost: times refusals too
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.include_router(public)
     app.include_router(router)

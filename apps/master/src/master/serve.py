@@ -1,4 +1,5 @@
-"""`lab-master`: one process, two listeners (portal + admin), the ticker and the sync worker.
+"""`lab-master`: one process, two listeners (portal + admin; a third for metrics when
+MASTER_METRICS_PORT is set), the ticker and the sync worker.
 
 The master runs as a single process by design (SQLite, in-memory pools, one clock).
 """
@@ -12,14 +13,17 @@ from collections.abc import Iterator
 from datetime import timedelta
 
 import uvicorn
+from exam_core.logs import configure_logging
 
 from master.controllers.backup import AutoBackup
 from master.controllers.clock import ClockKeeper, start_clock
 from master.controllers.exam import ExamService
+from master.controllers.ops import master_ops
 from master.controllers.pcs import PcService
 from master.controllers.sync import DistributorClient, SyncWorker
 from master.db import open_database
 from master.lab_config import LabPcs
+from master.metrics import MASTER, metrics_app
 from master.runtime import Runtime, load_distributor_key, load_master_keys
 from master.settings import Settings, get_settings
 from master.web.admin_app import create_admin_app
@@ -96,10 +100,22 @@ def _server(app: object, host: str, port: int, tls: ssl.SSLContext | None) -> uv
         host=host,
         port=port,
         proxy_headers=False,
-        log_level="info",
+        log_config=None,  # keep configure_logging's handlers
         ssl_context_factory=(lambda _c, _d: tls) if tls else None,
     )
     return _Server(config)
+
+
+async def metrics_loop(runtime: Runtime, stop: asyncio.Event) -> None:
+    """Refresh the database counts the metrics listener publishes."""
+    MASTER.runtime = runtime
+    while not stop.is_set():
+        try:
+            MASTER.ops = await master_ops(runtime)
+        except Exception:  # monitoring must never disturb an exam; the next pass retries
+            logger.exception("metrics.refresh_failed")
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=runtime.settings.METRICS_REFRESH_SECONDS)
 
 
 async def run(settings: Settings) -> None:
@@ -109,8 +125,23 @@ async def run(settings: Settings) -> None:
     portal = _server(create_portal_app(runtime), settings.PORTAL_HOST, settings.PORTAL_PORT, tls)
     admin_app = create_admin_app(runtime)
     admin = _server(admin_app, settings.ADMIN_HOST, settings.ADMIN_PORT, tls)
-
+    servers = [portal, admin]
     tasks = [asyncio.create_task(ticker(runtime, stop), name="ticker")]
+    if settings.METRICS_PORT is not None and settings.METRICS_TOKEN is not None:
+        metrics = metrics_app(settings.METRICS_TOKEN.get_secret_value())
+        servers.append(
+            _Server(
+                uvicorn.Config(
+                    metrics,
+                    host=settings.METRICS_HOST,
+                    port=settings.METRICS_PORT,
+                    log_config=None,
+                    access_log=False,
+                    lifespan="off",
+                )
+            )
+        )
+        tasks.append(asyncio.create_task(metrics_loop(runtime, stop), name="metrics"))
     client = None
     if settings.sync_enabled:
         client = DistributorClient(runtime)
@@ -130,11 +161,12 @@ async def run(settings: Settings) -> None:
 
     async def stopper() -> None:
         await stop.wait()
-        portal.should_exit = admin.should_exit = True
+        for server in servers:
+            server.should_exit = True
 
     tasks.append(asyncio.create_task(stopper(), name="stopper"))
     try:
-        await asyncio.gather(portal.serve(), admin.serve())
+        await asyncio.gather(*(server.serve() for server in servers))
     finally:
         stop.set()
         for task in tasks:
@@ -146,5 +178,6 @@ async def run(settings: Settings) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
-    asyncio.run(run(get_settings()))
+    settings = get_settings()
+    configure_logging(settings.LOG_FORMAT, f"lab-master:{settings.LAB_ID}")
+    asyncio.run(run(settings))

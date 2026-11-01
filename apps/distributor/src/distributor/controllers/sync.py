@@ -82,6 +82,7 @@ class SyncController:
             if not await nonces.claim(claim.lab_id, claim.nonce):
                 raise SignalError(Signal.SYNC_REPLAYED)
             await nonces.prune(now - NONCE_RETENTION)
+            await LabRepo(self.session).touch_contact(claim.lab_id, now)
         return claim.lab_id
 
     async def list_packages(self, lab_id: str, now: datetime) -> list[PackageInfo]:

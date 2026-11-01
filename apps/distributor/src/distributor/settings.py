@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from exam_core.limits import ImportLimits
+from exam_core.logs import LogFormat
 from exam_core.tokens import TokenSigner
 from exam_core.wavecode import KdfParams
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -105,6 +106,16 @@ class Settings(DatabaseSettings):
     ROSTER_API_TIMEOUT_SECONDS: float = Field(20, gt=0, le=120)
     ROSTER_SIMULATED_STUDENTS: int = Field(60, ge=1, le=2000)  # per course
 
+    # --- monitoring (docs/MONITORING.md) --------------------------------------------------
+    LOG_FORMAT: LogFormat = LogFormat.TEXT  # json: one object per line, for Loki
+    # Each process's Prometheus listener; off unless its port is set. It answers only the
+    # bearer token, on METRICS_HOST (keep it 127.0.0.1 unless the scraper is elsewhere).
+    METRICS_HOST: str = "127.0.0.1"
+    WEB_METRICS_PORT: int | None = Field(None, gt=0, lt=65536)
+    SYNC_METRICS_PORT: int | None = Field(None, gt=0, lt=65536)
+    METRICS_TOKEN: SecretStr | None = Field(None, min_length=32)
+    METRICS_REFRESH_SECONDS: int = Field(30, ge=5, le=600)
+
     model_config = _ENV
 
     @model_validator(mode="after")
@@ -117,6 +128,12 @@ class Settings(DatabaseSettings):
             local = url.hostname in ("127.0.0.1", "localhost", "::1")
             if url.scheme != "https" and not (url.scheme == "http" and local):
                 raise ValueError("ROSTER_API_URL must be https:// (students' data travels on it)")
+        return self
+
+    @model_validator(mode="after")
+    def _metrics_need_a_token(self) -> "Settings":
+        if (self.WEB_METRICS_PORT or self.SYNC_METRICS_PORT) and self.METRICS_TOKEN is None:
+            raise ValueError("a metrics port needs METRICS_TOKEN (32+ random characters)")
         return self
 
     @field_validator(
