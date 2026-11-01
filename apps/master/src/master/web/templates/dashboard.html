@@ -69,8 +69,10 @@
   <div class="grid gap-lg xl:grid-cols-12">
     <div class="flex flex-col gap-md xl:col-span-8">
       <section class="card" aria-labelledby="seats-h">
-        <div class="card-header"><h2 id="seats-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}Lab seats</h2><span class="help">Updates every 5 seconds</span></div>
-        <div id="seats" hx-get="/live/{{ pkg }}/{{ w.wave.number }}" hx-trigger="every 5s" hx-swap="innerHTML">{% include "partials/seat_matrix.html" %}</div>
+        <div class="card-header"><h2 id="seats-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}Lab seats <span class="font-label text-label-md text-on-surface-variant tnum">{{ w.seats|length }} PCs</span></h2><span class="help">Updates every 5 seconds</span></div>
+        {# a big lab scrolls inside this box, so the events and side panels stay in reach; the
+           box itself is kept on refresh (innerHTML), so the scroll position is too #}
+        <div id="seats" class="max-h-[min(70vh,44rem)] overflow-y-auto" tabindex="0" role="region" aria-label="Seats (scrolls)" hx-get="/live/{{ pkg }}/{{ w.wave.number }}" hx-trigger="every 5s" hx-swap="innerHTML">{% include "partials/seat_matrix.html" %}</div>
       </section>
       <details class="card" open data-remember="events">
         <summary class="cursor-pointer"><h2 class="section-title inline-flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent events</h2>{% if events %}<span class="help ms-sm tnum">latest {{ events[0].at|local("%H:%M:%S") }}</span>{% endif %}</summary>
