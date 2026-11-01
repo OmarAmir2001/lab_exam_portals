@@ -45,6 +45,8 @@ class StudentRun:
     requests: int = 0
     slowest_ms: float = 0.0
     errors: list[str] = field(default_factory=list)
+    # request kind ("PUT /answers/{id}") -> each answer time in ms, for percentiles
+    latencies: dict[str, list[float]] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -87,8 +89,11 @@ class _Session:
         for attempt in range(3):
             started = time.perf_counter()
             response = await self.client.request(method, PORTAL + path, json=body)
+            elapsed = (time.perf_counter() - started) * 1000
             self.run.requests += 1
-            self.run.slowest_ms = max(self.run.slowest_ms, (time.perf_counter() - started) * 1000)
+            self.run.slowest_ms = max(self.run.slowest_ms, elapsed)
+            kind = f"{method} {'/answers/{id}' if path.startswith('/answers/') else path}"
+            self.run.latencies.setdefault(kind, []).append(elapsed)
             if response.status_code not in RETRYABLE_STATUSES or attempt == 2:
                 return response
             await asyncio.sleep(0.05 * (attempt + 1))
@@ -108,11 +113,24 @@ async def run_student(
     choose: AnswerChooser,
     *,
     pause: Callable[[], Any] | None = None,
+    credentials: tuple[str, str] | None = None,
 ) -> StudentRun:
     """One student from Start to Submit (or to walking away). `pause` (optional) is awaited
-    between answers, so a test can interleave events such as a master restart."""
+    between answers, so a test can interleave events such as a master restart, or a load test
+    can add thinking time. With `credentials` (student ID, exam password) the student signs in
+    at the PC themselves; without, the proctor has checked them in."""
     run = StudentRun(seat=seat, behaviour=behaviour)
     session = _Session(client, run)
+    if credentials is not None:
+        student_id, password = credentials
+        signed = session.expect(
+            await session.call(
+                "POST", "/sign-in", {"student_id": student_id, "password": password}
+            ),
+            "sign-in",
+        )
+        if signed is None:
+            return run
     status = session.expect(await session.call("GET", "/status"), "status")
     if status is None:
         return run
