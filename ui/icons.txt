@@ -5,8 +5,12 @@ arrow_back
 arrow_forward
 assignment_turned_in
 backup
+calendar_month
 check
+check_box
+check_box_outline_blank
 check_circle
+chevron_left
 chevron_right
 close
 cloud_done
@@ -14,12 +18,14 @@ cloud_off
 cloud_sync
 database
 description
+done_all
 download
 edit_note
 error
 flag
 group
 history
+hourglass_top
 info
 key
 lab_profile
@@ -53,7 +59,3 @@ translate
 upload_file
 verified
 warning
-check_box
-check_box_outline_blank
-hourglass_top
-done_all

@@ -35,7 +35,7 @@
   {% set current = ("admin:" ~ (tab|default("overview"))) if section == "admin" else section %}
   {% if admin %}
   {% set NAV = [
-    ("Exams", [("admin:overview", "/admin", "Overview", "monitor"), ("admin:exams", "/admin/exams", "Exams", "quiz"), ("admin:engine", "/admin/engine", "Exam engine", "upload_file"), ("results", "/results", "Results", "cloud_done")]),
+    ("Exams", [("admin:overview", "/admin", "Overview", "monitor"), ("admin:calendar", "/admin/calendar", "Calendar", "calendar_month"), ("admin:exams", "/admin/exams", "Exams", "quiz"), ("admin:engine", "/admin/engine", "Exam engine", "upload_file"), ("results", "/results", "Results", "cloud_done")]),
     ("Questions", [("subjects", "/subjects", "Question banks", "menu_book")]),
     ("Administration", [("admin:users", "/admin/users", "People", "group"), ("admin:subjects", "/admin/subjects", "Subjects", "rule"), ("admin:labs", "/admin/labs", "Labs", "lab_profile"), ("admin:audit", "/admin/audit", "Audit log", "history"), ("admin:settings", "/admin/settings", "Settings", "settings")]),
     ("Account", [("account", "/account/password", "Change password", "lock")]),

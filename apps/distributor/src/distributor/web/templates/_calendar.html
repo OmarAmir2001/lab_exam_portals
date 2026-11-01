@@ -1,0 +1,86 @@
+{# The week calendar, Google-Calendar style (exam_core.calendar lays it out). This file is kept
+   identical in both apps (tests/test_calendar_templates.py checks it).
+   week: CalendarWeek; path: this page; query: dict of other parameters to keep (e.g. the lab).
+   The caller's block, if any, goes on the right of the week's title (filters, legend). #}
+{% from "_ui.html" import icon %}
+{% macro week_link(path, query, day) -%}
+{{ path }}?{{ dict(query, week=day.isoformat()) | urlencode }}
+{%- endmacro %}
+{% macro calendar_week(week, path, query={}) %}
+{% set has_items = week.days | selectattr("items") | list or week.days | selectattr("untimed") | list %}
+<div class="flex flex-wrap items-center justify-between gap-sm">
+  <div class="flex flex-wrap items-center gap-xs">
+    <a class="btn btn-secondary btn-sm" href="{{ path }}{% if query %}?{{ query | urlencode }}{% endif %}">Today</a>
+    <a class="btn btn-quiet btn-sm" href="{{ week_link(path, query, week.previous) }}" aria-label="Previous week" title="Previous week">{{ icon("chevron_left", cls="icon-directional") }}</a>
+    <a class="btn btn-quiet btn-sm" href="{{ week_link(path, query, week.next) }}" aria-label="Next week" title="Next week">{{ icon("chevron_right", cls="icon-directional") }}</a>
+    <h2 class="section-title ms-xs tnum" aria-live="polite">{{ week.title }}</h2>
+  </div>
+  {{ caller() if caller else "" }}
+</div>
+{% if not has_items %}<p class="text-body-sm text-on-surface-variant">No waves this week.</p>{% endif %}
+
+{# wide screens: hours down the side, a column per day #}
+<div class="hidden overflow-hidden rounded-xl border border-border bg-surface-lowest md:block">
+  <div class="cal-grid border-b border-border bg-surface-low">
+    <span></span>
+    {% for d in week.days %}
+    <div class="cal-day-head" {% if d.is_today %}data-today{% endif %}>
+      <span>{{ d.date.strftime("%a") }}</span><span class="cal-date tnum">{{ d.date.day }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% if week.days | selectattr("untimed") | list %}
+  <div class="cal-grid border-b border-border">
+    <span class="pe-xs pt-xs text-end font-label text-label-sm text-on-surface-variant">No set time</span>
+    {% for d in week.days %}
+    <div class="flex min-w-0 flex-col gap-px border-s border-border p-px">
+      {% for i in d.untimed %}
+      <a class="cal-event cal-tone-{{ i.tone % 8 }}" data-state="{{ i.state }}" href="{{ i.href }}" title="{{ i.title }} · {{ i.detail }}"><span class="truncate font-semibold" dir="auto">{{ i.title }}</span><span class="truncate">{{ i.detail }}</span></a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="cal-grid">
+    <div class="grid auto-rows-[1.25rem]" aria-hidden="true">
+      <span class="row-start-1 row-span-{{ week.rows }} col-start-1"></span>
+      {% for hour, row in week.hours %}<span class="cal-hour col-start-1 row-start-{{ row }} row-span-4">{{ "%02d:00" | format(hour) }}</span>{% endfor %}
+    </div>
+    {% for d in week.days %}
+    <div class="cal-day" {% if d.is_today %}data-today{% endif %} role="group" aria-label="{{ d.date.strftime('%A %d %B') }}">
+      <span class="col-span-12 row-start-1 row-span-{{ week.rows }}" aria-hidden="true"></span>
+      {% for p in d.items %}
+      <a class="cal-event cal-tone-{{ p.item.tone % 8 }} row-start-{{ p.row }} row-span-{{ p.span }} col-start-{{ p.col_start }} col-span-{{ p.col_span }}" data-state="{{ p.item.state }}" href="{{ p.item.href }}" title="{{ p.time_label }} · {{ p.item.title }} · {{ p.item.detail }}">
+        {% if p.short %}
+        <span class="truncate"><span class="font-semibold tnum">{{ p.start_label }}</span> <bdi class="font-semibold">{{ p.item.title }}</bdi></span>
+        {% else %}
+        <span class="font-semibold tnum">{{ p.time_label }}</span>
+        <span class="truncate font-semibold" dir="auto">{{ p.item.title }}</span>
+        <span class="truncate">{{ p.item.detail }}</span>
+        {% endif %}
+      </a>
+      {% endfor %}
+      {% if d.now_row %}<span class="cal-now row-start-{{ d.now_row }}" title="Now"></span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{# phones: the same week as a list, day by day #}
+<ol class="flex flex-col gap-sm md:hidden" aria-label="This week, day by day">
+  {% for d in week.days if d.items or d.untimed or d.is_today %}
+  <li class="card">
+    <h3 class="font-label text-label-lg {{ 'text-primary' if d.is_today else 'text-on-surface' }}">{{ d.date.strftime("%A %d %b") }}{% if d.is_today %} · Today{% endif %}</h3>
+    <ul class="mt-xs flex flex-col gap-xs">
+      {% for p in d.items %}
+      <li><a class="cal-event cal-tone-{{ p.item.tone % 8 }} py-xs" data-state="{{ p.item.state }}" href="{{ p.item.href }}"><span class="font-semibold tnum">{{ p.time_label }}</span><span class="font-semibold" dir="auto">{{ p.item.title }}</span><span>{{ p.item.detail }}</span></a></li>
+      {% endfor %}
+      {% for i in d.untimed %}
+      <li><a class="cal-event cal-tone-{{ i.tone % 8 }} py-xs" data-state="{{ i.state }}" href="{{ i.href }}"><span class="font-semibold">No set time</span><span class="font-semibold" dir="auto">{{ i.title }}</span><span>{{ i.detail }}</span></a></li>
+      {% endfor %}
+      {% if not d.items and not d.untimed %}<li class="text-body-sm text-on-surface-variant">Nothing today.</li>{% endif %}
+    </ul>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

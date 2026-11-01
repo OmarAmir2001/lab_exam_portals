@@ -3,9 +3,10 @@ the doctors' pages; a doctor asking for any of these pages gets 404."""
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
+from exam_core.calendar import CalendarItem, build_week, week_start
 from exam_core.keys import PublicKeyBundle
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from fastapi.responses import RedirectResponse, Response
@@ -23,7 +24,7 @@ from distributor.controllers.retention import (
     RetentionController,
 )
 from distributor.controllers.roster_template import build_roster_template
-from distributor.enums import UserRole
+from distributor.enums import ExamStatus, UserRole
 from distributor.keys import KeyFileError, load_distributor_keys
 from distributor.security import Passwords
 from distributor.settings import Settings
@@ -467,6 +468,65 @@ async def exams(
     c: AdminController = Depends(controller),
 ) -> Response:
     return await _page(request, "admin/exams.html", signed_in, "exams", _exams_ctx(c, archived))
+
+
+def _calendar_ctx(
+    c: AdminController, settings: Settings, week: date | None, lab: str | None
+) -> Callable[[], Awaitable[dict[str, Any]]]:
+    async def build() -> dict[str, Any]:
+        now = datetime.now(UTC)
+        zone = settings.zone
+        first = week_start(week or now.astimezone(zone).date())
+        since = datetime.combine(first - timedelta(days=1), time(), zone)  # waves past midnight
+        waves, labs = await c.calendar(since, since + timedelta(days=9))
+        tones = {lab_id: n for n, lab_id in enumerate(labs)}
+        items = []
+        for wave, exam, received in waves:
+            if lab and wave.lab_id != lab:
+                continue
+            start = wave.scheduled_start or exam.valid_from
+            end = start + timedelta(seconds=exam.duration_seconds)
+            if exam.status is ExamStatus.DRAFT:
+                state = "draft"
+            elif received:
+                state = "done"
+            else:
+                state = "live" if wave.scheduled_start and start <= now < end else "planned"
+            items.append(
+                CalendarItem(
+                    key=f"{exam.id}:{wave.lab_id}:{wave.number}",
+                    start=start,
+                    end=end,
+                    title=exam.title,
+                    detail=f"{wave.lab_id} · wave {wave.number}",
+                    href=f"/admin/exams/{exam.id}",
+                    tone=tones.get(wave.lab_id, len(tones)),
+                    state=state,
+                    timed=wave.scheduled_start is not None,
+                )
+            )
+        return {
+            "week": build_week(items, anchor=first, zone=zone, now=now),
+            "labs": [(lab_id, tones[lab_id]) for lab_id in labs],
+            "lab": lab if lab in tones else None,
+        }
+
+    return build
+
+
+@router.get("/calendar")
+async def calendar(
+    request: Request,
+    week: date | None = None,
+    lab: str | None = Query(None, max_length=32),
+    signed_in: SignedIn = Depends(admin),
+    c: AdminController = Depends(controller),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Every lab's waves on a week calendar."""
+    return await _page(
+        request, "admin/calendar.html", signed_in, "calendar", _calendar_ctx(c, settings, week, lab)
+    )
 
 
 def _local(value: str, settings: Settings) -> datetime:

@@ -114,6 +114,24 @@
   --text-code--line-height: 1.25rem;
   --text-code--font-weight: 500;
 
+  /* Calendar: one light colour per lab or exam, each readable with --color-ink (WCAG AA) */
+  --color-cal-0: #dbeafe;
+  --color-cal-0-edge: #2563eb;
+  --color-cal-1: #ccfbf1;
+  --color-cal-1-edge: #0d9488;
+  --color-cal-2: #ede9fe;
+  --color-cal-2-edge: #7c3aed;
+  --color-cal-3: #fef3c7;
+  --color-cal-3-edge: #d97706;
+  --color-cal-4: #ffe4e6;
+  --color-cal-4-edge: #e11d48;
+  --color-cal-5: #dcfce7;
+  --color-cal-5-edge: #16a34a;
+  --color-cal-6: #e0f2fe;
+  --color-cal-6-edge: #0284c7;
+  --color-cal-7: #f1f5f9;
+  --color-cal-7-edge: #475569;
+
   /* Shape: soft-chiseled. Inputs and buttons 4px, cards 8px, pills only for live status */
   --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;

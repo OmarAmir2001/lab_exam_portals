@@ -1,0 +1,23 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon with context %}
+{% from "_calendar.html" import calendar_week %}
+{% block title %}Calendar{% endblock %}
+{% block heading %}Calendar{% endblock %}
+{% block content %}
+<p class="text-body-sm text-on-surface-variant">Every lab's waves by week ({{ timezone_name }}): each block is a wave's planned time for the exam's length, coloured by lab. Click one to open its exam.</p>
+<section class="flex flex-col gap-md" aria-label="Week">
+  {% call calendar_week(week, "/admin/calendar", ({"lab": lab} if lab else {})) %}
+  <nav aria-label="Show labs" class="flex flex-wrap items-center gap-xs">
+    <a class="badge {{ 'badge-info' if not lab else 'badge-neutral' }}" href="/admin/calendar?week={{ week.start.isoformat() }}" {% if not lab %}aria-current="true"{% endif %}>All labs</a>
+    {% for lab_id, tone in labs %}
+    <a class="badge border-s-4 cal-tone-{{ tone % 8 }} text-ink {{ 'ring-2 ring-accent' if lab == lab_id else '' }}" href="/admin/calendar?{{ {'week': week.start.isoformat(), 'lab': lab_id} | urlencode }}" {% if lab == lab_id %}aria-current="true"{% endif %}>{{ lab_id }}</a>
+    {% endfor %}
+  </nav>
+  {% endcall %}
+  <ul class="flex flex-wrap items-center gap-md text-label-md text-on-surface-variant" aria-label="Legend">
+    <li class="flex items-center gap-xs"><span class="h-3 w-4 rounded-sm border-s-4 border-cal-0-edge bg-cal-0 ring-2 ring-ok"></span>Running now</li>
+    <li class="flex items-center gap-xs"><span class="h-3 w-4 rounded-sm border-s-4 border-cal-7-edge bg-cal-7 opacity-70"></span>Results received</li>
+    <li class="flex items-center gap-xs"><span class="h-3 w-4 rounded-sm border border-s-4 border-dashed border-cal-0-edge bg-cal-0"></span>Draft (not built yet)</li>
+  </ul>
+</section>
+{% endblock %}

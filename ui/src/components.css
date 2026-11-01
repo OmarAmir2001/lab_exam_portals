@@ -5,6 +5,10 @@
  * (start/end), so every screen works right-to-left.
  */
 
+/* The week calendar places blocks with grid classes computed by the server (exam_core.calendar):
+   generate the whole range, since the templates build these names at runtime. */
+@source inline("row-start-{1..96} row-span-{1..96} col-start-{1..12} col-span-{1..12}");
+
 /* Numbers that must not jump (timers, IDs, counts): tabular figures, slashed zero. */
 @utility tnum {
   font-variant-numeric: tabular-nums slashed-zero;
@@ -450,6 +454,74 @@
   }
   .tone-danger {
     @apply bg-danger-bg text-danger;
+  }
+
+  /* ---- week calendar (Google-Calendar-like): hours down the side, a column per day ---- */
+  .cal-grid {
+    @apply grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))];
+  }
+  .cal-day {
+    /* 15-minute rows; a line every hour (4 rows of 1.25rem) */
+    @apply relative grid auto-rows-[1.25rem] grid-cols-12 border-s border-border;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      var(--color-border) 0 1px,
+      transparent 1px 5rem
+    );
+  }
+  .cal-day[data-today] {
+    @apply bg-selected;
+  }
+  .cal-day-head {
+    @apply flex flex-col items-center gap-0.5 border-s border-border py-sm font-label text-label-md text-on-surface-variant;
+  }
+  .cal-day-head[data-today] .cal-date {
+    @apply bg-primary-container text-on-primary;
+  }
+  .cal-date {
+    @apply flex size-8 items-center justify-center rounded-full font-headline text-headline-md text-on-surface;
+  }
+  .cal-hour {
+    @apply -translate-y-2 pe-xs text-end font-label text-label-sm text-on-surface-variant tnum;
+  }
+  .cal-event {
+    @apply z-10 m-px flex min-h-0 flex-col overflow-hidden rounded-md border-s-4 px-xs text-start text-label-sm leading-[1.1rem] text-ink hover:shadow-raised focus-visible:z-20;
+  }
+  .cal-event[data-state="draft"] {
+    @apply border border-dashed border-s-4;
+  }
+  .cal-event[data-state="done"] {
+    @apply opacity-70;
+  }
+  .cal-event[data-state="live"] {
+    @apply ring-2 ring-ok;
+  }
+  .cal-now {
+    @apply z-20 col-span-12 h-0 self-start border-t-2 border-danger;
+  }
+  .cal-tone-0 {
+    @apply border-cal-0-edge bg-cal-0;
+  }
+  .cal-tone-1 {
+    @apply border-cal-1-edge bg-cal-1;
+  }
+  .cal-tone-2 {
+    @apply border-cal-2-edge bg-cal-2;
+  }
+  .cal-tone-3 {
+    @apply border-cal-3-edge bg-cal-3;
+  }
+  .cal-tone-4 {
+    @apply border-cal-4-edge bg-cal-4;
+  }
+  .cal-tone-5 {
+    @apply border-cal-5-edge bg-cal-5;
+  }
+  .cal-tone-6 {
+    @apply border-cal-6-edge bg-cal-6;
+  }
+  .cal-tone-7 {
+    @apply border-cal-7-edge bg-cal-7;
   }
 
   /* ---- app chrome ---- */

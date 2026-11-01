@@ -1,0 +1,25 @@
+{% extends "_layout.html" %}
+{% set page = "calendar" %}
+{% from "_ui.html" import icon %}
+{% from "_calendar.html" import calendar_week %}
+{% block title %}Calendar{% endblock %}
+{% block band %}
+<section class="page-head" aria-labelledby="page-h">
+  <div class="flex flex-col gap-xs">
+    <p class="page-date">{{ now|local("%A, %d %B %Y") }} · master clock</p>
+    <h1 id="page-h" class="page-title">Calendar</h1>
+    <p class="text-body-sm text-on-surface-variant">This lab's waves by week ({{ timezone_name }}). Each block is a wave's planned time for the exam's length; click one to run it.</p>
+  </div>
+  <a class="btn btn-secondary" href="/schedule">{{ icon("schedule") }}List view</a>
+</section>
+{% endblock %}
+{% block content %}
+<section class="flex flex-col gap-md" aria-label="Week">
+  {% call calendar_week(week, "/calendar") %}
+  <ul class="flex flex-wrap items-center gap-sm text-label-md text-on-surface-variant" aria-label="Legend">
+    <li class="flex items-center gap-xs"><span class="h-3 w-4 rounded-sm border-s-4 border-cal-0-edge bg-cal-0 ring-2 ring-ok"></span>Running now</li>
+    <li class="flex items-center gap-xs"><span class="h-3 w-4 rounded-sm border-s-4 border-cal-7-edge bg-cal-7 opacity-70"></span>Done</li>
+  </ul>
+  {% endcall %}
+</section>
+{% endblock %}

@@ -227,6 +227,19 @@ class AdminController:
             waves_now=waves_now_counts(active, facts, now),
         )
 
+    # ---- calendar ---------------------------------------------------------------------------
+
+    async def calendar(
+        self, since: datetime, until: datetime
+    ) -> tuple[list[tuple[t.ExamWave, t.Exam, bool]], list[str]]:
+        """The waves in [since, until) (with whether results arrived) and every current lab."""
+        waves = await ExamRepo(self.session).calendar_waves(since, until)
+        labs = [
+            lab.id for lab, _ in await LabRepo(self.session).list_all() if lab.removed_at is None
+        ]
+        await end_read(self.session)
+        return waves, labs
+
     # ---- people -----------------------------------------------------------------------------
 
     async def users(self) -> list[tuple[t.User, list[str], list[str]]]:
