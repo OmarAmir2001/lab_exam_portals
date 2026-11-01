@@ -1,0 +1,84 @@
+# Momtahan monitoring on the distributor server (docs/MONITORING.md): Prometheus, Loki, Alloy
+# and Grafana. Linux host networking: every part listens on 127.0.0.1 only and scrapes the
+# services' 127.0.0.1 metrics listeners. Reach Grafana through an SSH tunnel or the institute's
+# HTTPS reverse proxy; never publish these ports.
+#
+# Every part runs as the host account that owns the secrets and data folders, so the token
+# files stay private (0600) and nothing runs as root:
+#
+#   uv run python scripts/monitoring_secrets.py --log-dir /var/log/momtahan   # once
+#   docker compose -f docker/compose.monitoring.yml \
+#     --env-file docker/monitoring/secrets/compose.env up -d
+name: momtahan-monitoring
+
+x-config: &config
+  type: bind
+  source: ./monitoring
+  target: /etc/momtahan-monitoring
+  read_only: true
+
+x-common: &common
+  network_mode: host
+  restart: unless-stopped
+  user: "${MOMTAHAN_UID:?run scripts/monitoring_secrets.py}:${MOMTAHAN_GID:?}"
+
+services:
+  prometheus:
+    <<: *common
+    image: prom/prometheus:v3.15.0
+    command:
+      - --config.file=/etc/momtahan-monitoring/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=90d
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - *config
+      - ${MOMTAHAN_MONITORING_DATA:?}/prometheus:/prometheus
+
+  loki:
+    <<: *common
+    image: grafana/loki:3.7.8
+    command: ["-config.file=/etc/momtahan-monitoring/loki/config.yml", "-config.expand-env=true"]
+    volumes:
+      - *config
+      - ${MOMTAHAN_MONITORING_DATA:?}/loki:/loki
+
+  alloy:
+    <<: *common
+    image: grafana/alloy:v1.21.2
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy
+      - --disable-reporting
+      - /etc/momtahan-monitoring/alloy/config.alloy
+    environment:
+      MOMTAHAN_LOG_DIR: /var/log/momtahan
+    volumes:
+      - *config
+      - ${MOMTAHAN_MONITORING_DATA:?}/alloy:/var/lib/alloy
+      - ${MOMTAHAN_LOG_DIR:?}:/var/log/momtahan:ro
+
+  grafana:
+    <<: *common
+    image: grafana/grafana:13.2.4
+    environment:
+      MOMTAHAN_MONITORING_DIR: /etc/momtahan-monitoring
+      GF_PATHS_PROVISIONING: /etc/momtahan-monitoring/grafana/provisioning
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3000"
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /etc/momtahan-monitoring/secrets/grafana_admin_password
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # no outbound calls: no update checks, usage reports, news feed or plugin downloads
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - *config
+      - ${MOMTAHAN_MONITORING_DATA:?}/grafana:/var/lib/grafana
+

@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: momtahan
+    folder: Momtahan
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false  # the files are the source; change them in the repo
+    options:
+      path: ${MOMTAHAN_MONITORING_DIR}/grafana/dashboards

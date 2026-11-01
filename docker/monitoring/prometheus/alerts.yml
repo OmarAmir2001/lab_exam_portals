@@ -1,0 +1,91 @@
+# Momtahan alert rules. Each says what is wrong and what to do; Grafana lists them (Alerting).
+groups:
+  - name: distributor
+    rules:
+      - alert: DistributorDown
+        expr: up{job=~"distributor-.*"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }} is not answering"
+          action: "Check the service on the distributor server (systemctl status {{ $labels.job }}) and its log."
+      - alert: DistributorErrors
+        expr: sum by (job) (rate(momtahan_http_requests_total{status=~"5.."}[5m])) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }} is answering with server errors"
+          action: "Open the Logs panel (level error) for the traceback."
+      - alert: DistributorSlow
+        expr: histogram_quantile(0.95, sum by (le, job) (rate(momtahan_http_request_duration_seconds_bucket{job=~"distributor-.*"}[5m]))) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }}: 95% of requests take over a second"
+          action: "Check the database server's load and the slowest routes on the dashboard."
+      - alert: OpsFiguresStale
+        expr: time() - momtahan_ops_snapshot_timestamp_seconds > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "The lab and exam figures have not refreshed for 5 minutes"
+          action: "distributor-web can't read the database: look for metrics.refresh_failed in its log."
+      - alert: SignInFailuresHigh
+        expr: momtahan_login_failures_recent > 20
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} failed sign-ins on the doctors' pages in the lockout window"
+          action: "Someone may be guessing passwords: check the audit log and the addresses in the log."
+
+  - name: labs
+    rules:
+      - alert: LabMasterQuiet
+        expr: momtahan_lab_enrolled == 1 and on (lab) (time() - momtahan_lab_last_contact_timestamp_seconds > 1800)
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.lab }}'s master has not synced for over 30 minutes"
+          action: "It syncs every 5 minutes, except while a wave runs. Otherwise check its link (proctor screen, Link & backup)."
+      - alert: LabMasterNeverSynced
+        expr: momtahan_lab_enrolled == 1 unless on (lab) momtahan_lab_last_contact_timestamp_seconds
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.lab }} is enrolled but its master has never called in"
+          action: "Check the master's DISTRIBUTOR_URL, certificate and firewall."
+      - alert: ResultsOverdue
+        expr: momtahan_exam_overdue_waves > 0
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.exam }}: {{ $value }} waves sent no results, and the exam window has ended"
+          action: "Ask the proctor to seal the wave and sync now (Link & backup); Results shows which waves."
+
+  - name: lab-master
+    rules:
+      - alert: MasterClockDrift
+        expr: abs(momtahan_master_clock_drift_seconds) > 5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.lab }}: the system clock is {{ $value }} s off the master clock"
+          action: "Timing is safe (the master clock rules), but fix the PC's clock after the wave."
+      - alert: MasterBackupStale
+        expr: momtahan_master_running_waves > 0 and on (lab) (time() - momtahan_master_last_backup_timestamp_seconds > 900)
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.lab }}: a wave is running and the newest backup is over 15 minutes old"
+          action: "Press Back up now (Link & backup) and check the backup disk."
+      - alert: MasterResultsWaiting
+        expr: momtahan_master_results_waiting > 0 and momtahan_master_sync_ok == 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.lab }}: sealed results are waiting and sync is failing"
+          action: "Results are safe on the master; fix the link and press Sync now."
+      - alert: AnswerSavesSlow
+        expr: histogram_quantile(0.95, sum by (le, lab) (rate(momtahan_http_request_duration_seconds_bucket{job="lab-master",route="/api/portal/answers/{question_id}"}[2m]))) > 0.5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.lab }}: 95% of answer saves take over half a second"
+          action: "Check the master PC's CPU and disk."

@@ -13,8 +13,14 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-# attributes every LogRecord has; anything else on a record came from `extra=`
-_STANDARD = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
+# attributes every LogRecord has; anything else on a record came from `extra=` (uvicorn's
+# color_message repeats msg with terminal colour codes)
+_STANDARD = set(vars(logging.makeLogRecord({}))) | {
+    "message",
+    "asctime",
+    "taskName",
+    "color_message",
+}
 
 
 class LogFormat(StrEnum):

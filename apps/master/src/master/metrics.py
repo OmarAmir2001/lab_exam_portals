@@ -21,6 +21,7 @@ from prometheus_client import (
     Histogram,
     PlatformCollector,
     ProcessCollector,
+    disable_created_metrics,
     generate_latest,
 )
 from prometheus_client.core import GaugeMetricFamily, Metric
@@ -36,6 +37,7 @@ from master.controllers.ops import MasterOps
 from master.enums import PcStatus
 from master.runtime import Runtime
 
+disable_created_metrics()  # no *_created series: nothing reads them
 REGISTRY = CollectorRegistry()
 ProcessCollector(registry=REGISTRY)
 PlatformCollector(registry=REGISTRY)
