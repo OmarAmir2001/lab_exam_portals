@@ -38,3 +38,21 @@ window.addEventListener("pageshow", () => {
     if (button.dataset.idleLabel) button.textContent = button.dataset.idleLabel;
   }
 });
+
+// Panels the proctor folds stay folded: every action reloads the page.
+for (const panel of document.querySelectorAll("details[data-remember]")) {
+  const key = `momtahan:fold:${panel.dataset.remember}`;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) panel.open = saved === "open";
+  } catch {
+    // storage blocked: the panel keeps its default
+  }
+  panel.addEventListener("toggle", () => {
+    try {
+      localStorage.setItem(key, panel.open ? "open" : "closed");
+    } catch {
+      // storage blocked: nothing to remember
+    }
+  });
+}
