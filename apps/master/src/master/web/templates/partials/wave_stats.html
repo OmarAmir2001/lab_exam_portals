@@ -1,0 +1,19 @@
+{# One wave's counts as stat cards. Rendered in the page, and again out-of-band (oob) with every
+   live seat refresh so they never go stale. Context: w, oob. #}
+{% from "_ui.html" import icon %}
+{% set people = w.people %}
+{% set writing = people|selectattr("state", "equalto", "started")|list|length %}
+{% set waiting = people|selectattr("state", "equalto", "checked_in")|list|length %}
+{% set submitted = people|selectattr("state", "equalto", "submitted")|list|length %}
+{% set locked = people|selectattr("state", "equalto", "locked_by_timeout")|list|length %}
+{% set roster = w.roster|length %}
+{% set free = w.seats|rejectattr("person")|rejectattr("other_wave")|list|length %}
+{% macro stat(value, label, tone, ic, note) -%}
+<div class="stat"><span class="stat-icon tone-{{ tone }}">{{ icon(ic) }}</span><span class="stat-value">{{ value }}</span><span class="stat-label">{{ label }}</span><span class="stat-note">{{ note }}</span></div>
+{%- endmacro %}
+<div id="wave-stats" {% if oob %}hx-swap-oob="true"{% endif %} class="grid gap-md sm:grid-cols-2 xl:grid-cols-4" aria-label="Wave summary">
+  {{ stat(roster, "On the roster", "neutral", "group", (w.absent|length) ~ " not here yet") }}
+  {{ stat(writing, "Writing now", "neutral", "edit_note", (waiting ~ " signed in, not started") if waiting else "Nobody waiting to start") }}
+  {{ stat(submitted, "Submitted", "ok", "task_alt", (locked ~ " locked by time") if locked else "None locked by time") }}
+  {{ stat(free, "Free PCs", "warn" if not free and w.wave.state.value == "open" else "neutral", "monitor", "of " ~ w.seats|length ~ " in this lab") }}
+</div>

@@ -1,32 +1,44 @@
-{# The proctor screen's header (all pages). Context: runtime, seats, now, page, pending_pcs. #}
+{# The proctor screen's sidebar (all pages): pages, link state, master clock, who is signed in.
+   Context: runtime, seats, now, page, pending_pcs, proctor. #}
 {% from "_ui.html" import icon %}
 {% set sync = runtime.sync %}
-<header class="app-header">
-  <div class="mx-auto flex min-h-16 max-w-[1720px] flex-wrap items-center justify-between gap-x-md gap-y-xs px-gutter py-xs">
-    <div class="flex items-center gap-md">
-      <span class="flex size-9 items-center justify-center rounded-md bg-primary-container text-on-primary">{{ icon("shield", cls="size-5") }}</span>
+{% macro sign_out(cls="") -%}
+<form method="post" action="/logout" class="{{ cls }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-sm" title="Sign out">{{ icon("logout") }}<span class="sr-only">Sign out</span></button></form>
+{%- endmacro %}
+<aside class="sidebar">
+  <div class="flex items-center justify-between gap-sm">
+    <span class="flex items-center gap-md">
+      <span class="flex size-9 items-center justify-center rounded-lg bg-primary-container text-on-primary">{{ icon("shield", cls="size-5") }}</span>
       <span class="flex flex-col leading-tight">
-        <span class="font-headline text-headline-sm text-primary">Momtahan</span>
-        <span class="flex items-center gap-xs font-mono text-label-sm text-on-surface-variant"><span class="size-2 rounded-full bg-secondary"></span>Lab master · {{ runtime.lab.lab_id }} · {{ seats|length }} seats</span>
+        <span class="font-headline text-headline-md text-primary">Momtahan</span>
+        <span class="flex items-center gap-xs font-mono text-label-sm text-on-surface-variant"><span class="size-2 rounded-full bg-secondary"></span>Lab master · {{ runtime.lab.lab_id }}</span>
       </span>
-    </div>
-    <nav aria-label="Proctor pages" class="flex flex-wrap items-center gap-xs">
-      <a class="nav-link" href="/" {% if page == "exam" %}aria-current="page"{% endif %}>Wave</a>
-      <a class="nav-link" href="/schedule" {% if page == "schedule" %}aria-current="page"{% endif %}>Schedule</a>
-      <a class="nav-link inline-flex items-center gap-xs" href="/pcs" {% if page == "pcs" %}aria-current="page"{% endif %}>Lab PCs{% if pending_pcs %}<span class="badge badge-warn">{{ pending_pcs }} waiting</span>{% endif %}</a>
-      <a class="nav-link" href="/system" {% if page == "system" %}aria-current="page"{% endif %}>Link &amp; backup</a>
-    </nav>
-    <div class="flex items-center gap-sm">
-      <span class="hidden items-center gap-xs rounded-sm bg-surface-low px-md py-xs text-label-sm text-on-surface-variant lg:flex tnum">{{ icon("schedule", cls="text-secondary") }}Master clock <time class="tnum text-on-surface">{{ now|local("%H:%M:%S") }}</time> {{ now|local("%a %d %b") }}</span>
-      {% if not runtime.settings.sync_enabled %}<span class="pill pill-neutral">No link configured</span>
-      {% elif sync.paused_reason %}<span class="pill pill-warn">Sync paused: wave running</span>
-      {% elif sync.last_error %}<span class="pill pill-danger">Sync failing</span>
-      {% elif sync.last_success_at %}<span class="pill pill-ok">Distributor synced {{ sync.last_success_at|local("%H:%M") }}</span>
-      {% else %}<span class="pill pill-neutral">Not synced yet</span>{% endif %}
-      {% if proctor %}
-      <span class="hidden flex-col text-end leading-tight sm:flex"><span class="font-label text-label-md text-on-surface" dir="auto">{{ proctor.display_name }}</span><span class="text-label-sm text-on-surface-variant">Proctor</span></span>
-      <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-sm">{{ icon("logout") }}<span class="sr-only sm:not-sr-only">Sign out</span></button></form>
-      {% endif %}
-    </div>
+    </span>
+    {% if proctor %}{{ sign_out("lg:hidden") }}{% endif %}
   </div>
-</header>
+  <nav aria-label="Proctor pages" class="side-nav">
+    <p class="side-group">This lab · {{ seats|length }} seats</p>
+    <a class="side-link" href="/" {% if page == "exam" %}aria-current="page"{% endif %}>{{ icon("play_arrow") }}Wave</a>
+    <a class="side-link" href="/schedule" {% if page == "schedule" %}aria-current="page"{% endif %}>{{ icon("schedule") }}Schedule</a>
+    <a class="side-link" href="/pcs" {% if page == "pcs" %}aria-current="page"{% endif %}>{{ icon("monitor") }}Lab PCs{% if pending_pcs %}<span class="badge badge-warn ms-auto">{{ pending_pcs }} waiting</span>{% endif %}</a>
+    <a class="side-link" href="/system" {% if page == "system" %}aria-current="page"{% endif %}>{{ icon("cloud_done") }}Link &amp; backup</a>
+  </nav>
+  <div class="hidden flex-col gap-xs lg:flex">
+    <p class="side-group">Status</p>
+    <span class="flex items-center gap-xs px-sm text-label-md text-on-surface-variant tnum">{{ icon("schedule", cls="text-secondary") }}Master clock <time class="tnum text-on-surface">{{ now|local("%H:%M:%S") }}</time></span>
+    <span class="px-sm">
+    {% if not runtime.settings.sync_enabled %}<span class="pill pill-neutral">No link configured</span>
+    {% elif sync.paused_reason %}<span class="pill pill-warn">Sync paused: wave running</span>
+    {% elif sync.last_error %}<span class="pill pill-danger">Sync failing</span>
+    {% elif sync.last_success_at %}<span class="pill pill-ok">Distributor synced {{ sync.last_success_at|local("%H:%M") }}</span>
+    {% else %}<span class="pill pill-neutral">Not synced yet</span>{% endif %}
+    </span>
+  </div>
+  {% if proctor %}
+  <div class="side-user">
+    <span class="avatar" aria-hidden="true">{% set names = proctor.display_name.split() %}{{ names[0][:1] }}{{ names[-1][:1] if names|length > 1 else "" }}</span>
+    <span class="flex min-w-0 flex-1 flex-col leading-tight"><span class="truncate font-label text-label-lg text-on-surface" dir="auto">{{ proctor.display_name }}</span><span class="text-label-md text-on-surface-variant">Proctor</span></span>
+    {{ sign_out() }}
+  </div>
+  {% endif %}
+</aside>

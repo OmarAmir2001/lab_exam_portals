@@ -422,7 +422,9 @@ async def live(
             continue
         for w in exam["waves"]:
             if w["wave"].number == wave:
-                return templates.TemplateResponse(request, "partials/seat_matrix.html", {"w": w})
+                return templates.TemplateResponse(
+                    request, "partials/seat_matrix.html", {"w": w, "oob": True}
+                )
     raise SignalError(Signal.NOT_FOUND)
 
 

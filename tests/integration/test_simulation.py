@@ -245,7 +245,9 @@ async def _crash_and_restart(lab: Lab, package_id: str, wave: int, code: str) ->
     await lab.runtime.db.close()
     lab.clock.wall_value -= timedelta(minutes=10)
     db = open_database(lab.settings.sqlite_path)
-    floor_clock = await start_clock(db, timedelta(seconds=lab.settings.TICK_SECONDS))
+    floor_clock = await start_clock(
+        db, timedelta(seconds=lab.settings.TICK_SECONDS), wall=lab.clock.wall
+    )
     await db.close()
     assert floor_clock.started_behind_floor  # the master noticed the clock went back
     lab.restart(runtime_for(lab.settings, lab.clock, floor=floor_clock.now()))

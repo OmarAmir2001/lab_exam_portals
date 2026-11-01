@@ -6,18 +6,17 @@
 {% if selected %}
 {% set ex, w = selected %}
 {% set day = (days|selectattr("selected")|first) %}
-<section class="border-b border-border bg-surface-container" aria-labelledby="page-h">
-  <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
-    <div class="flex flex-col gap-xs">
-      <div class="flex flex-wrap items-center gap-sm">
-        <h1 id="page-h" class="page-title"><bdi>{{ ex.meta.exam_title }}</bdi> · wave {{ w.wave.number }}</h1>
-        {{ wave_badge(w.wave.state.value) }}
-        {% if day and not day.today %}<span class="badge badge-warn">{{ icon("schedule") }}{{ day.label }}</span>{% endif %}
-      </div>
-      <p class="text-body-sm text-on-surface-variant tnum">{{ ex.meta.subject }} · {{ ex.meta.duration_seconds // 60 }} minutes per student{% if w.wave.cutoff %} · last start {{ w.wave.cutoff|local("%H:%M") }}{% endif %}</p>
+<section class="page-head" aria-labelledby="page-h">
+  <div class="flex flex-col gap-xs">
+    <p class="page-date">{{ now|local("%A, %d %B %Y") }} · master clock</p>
+    <div class="flex flex-wrap items-center gap-sm">
+      <h1 id="page-h" class="page-title"><bdi>{{ ex.meta.exam_title }}</bdi> · wave {{ w.wave.number }}</h1>
+      {{ wave_badge(w.wave.state.value) }}
+      {% if day and not day.today %}<span class="badge badge-warn">{{ icon("schedule") }}{{ day.label }}</span>{% endif %}
     </div>
-    <a class="btn btn-secondary" href="/schedule">{{ icon("schedule") }}Other waves</a>
+    <p class="text-body-sm text-on-surface-variant tnum">{{ ex.meta.subject }} · {{ ex.meta.duration_seconds // 60 }} minutes per student{% if w.wave.cutoff %} · last start {{ w.wave.cutoff|local("%H:%M") }}{% endif %}</p>
   </div>
+  <a class="btn btn-secondary" href="/schedule">{{ icon("schedule") }}Other waves</a>
 </section>
 {% endif %}
 {% endblock %}
@@ -30,37 +29,59 @@
   {% else %}
   {% set ex, w = selected %}
   {% set pkg = ex.package.package_id %}
+  {% set state = w.wave.state.value %}
+  {% set need_code = state == "scheduled" or (state in ("open", "closing") and not w.pool_open) %}
+  {% set next_wave = ex.waves|selectattr("wave.state.value", "equalto", "scheduled")|first %}
+  {% set writing = w.people|selectattr("state", "equalto", "started")|list|length %}
+  {% macro wave_fields() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">{% endmacro %}
+  <section class="hero" aria-labelledby="next-h">
+    <div class="flex w-full max-w-[46rem] flex-col items-start gap-sm">
+      <span class="hero-kicker">{{ icon("flag") }}Your next step</span>
+      {% if need_code %}
+      <h2 id="next-h" class="hero-title">{% if state == "scheduled" %}Open wave {{ w.wave.number }}{% else %}Type the wave code again{% endif %}</h2>
+      <form method="post" action="/waves/open" class="flex w-full flex-col gap-sm">
+        {{ wave_fields() }}
+        <label class="hero-body" for="code" id="code-help">{% if state == "scheduled" %}Type the wave code the coordinator gives you just before the wave. Students can then sign in at any free PC.{% else %}The master restarted: type the code again to let new students start. Students already writing are not affected.{% endif %}</label>
+        <div class="flex w-full flex-col gap-sm sm:flex-row">
+          <input class="input input-mono text-body-lg sm:max-w-[22rem]" id="code" name="code" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" required maxlength="40" aria-describedby="code-help">
+          <button type="submit" class="btn btn-on-hero" data-busy-label="Opening… (checking the code takes a moment)">{{ icon("lock_open") }}{% if state == "scheduled" %}Open wave {{ w.wave.number }}{% else %}Re-enter code{% endif %}</button>
+        </div>
+      </form>
+      {% if state == "open" %}<form method="post" action="/waves/close">{{ wave_fields() }}<button type="submit" class="btn btn-on-hero-quiet">{{ icon("stop_circle") }}Close wave (no more starts)</button></form>{% endif %}
+      {% elif state == "open" %}
+      <h2 id="next-h" class="hero-title">Wave {{ w.wave.number }} is open</h2>
+      <p class="hero-body">Students sign in at any free PC. When everyone who is coming has started, close the wave: no new starts, and anyone writing keeps their full time.</p>
+      <form method="post" action="/waves/close" class="mt-xs">{{ wave_fields() }}<button type="submit" class="btn btn-on-hero">{{ icon("stop_circle") }}Close wave (no more starts)</button></form>
+      {% elif state == "closing" %}
+      <h2 id="next-h" class="hero-title">{% if writing %}{{ writing }} still writing{% else %}Seal the results{% endif %}</h2>
+      <p class="hero-body">Sealing is refused while anyone is still writing; their time runs out on its own.{% if next_wave %} You can open <a href="/?w={{ pkg }}:{{ next_wave.wave.number }}">wave {{ next_wave.wave.number }}</a> now: each PC takes its next student a minute after its student finishes.{% endif %}</p>
+      <form method="post" action="/waves/seal" class="mt-xs">{{ wave_fields() }}<button type="submit" class="btn btn-on-hero">{{ icon("lock") }}Seal results</button></form>
+      {% else %}
+      <h2 id="next-h" class="hero-title">Wave {{ w.wave.number }} is done</h2>
+      <p class="hero-body">Results sealed{% if w.wave.sealed_at %} at <span class="tnum">{{ w.wave.sealed_at|local("%H:%M") }}</span>{% endif %}. They go to the distributor on the next sync; see Link &amp; backup.</p>
+      {% if next_wave %}<a class="btn btn-on-hero mt-xs" href="/?w={{ pkg }}:{{ next_wave.wave.number }}">Go to wave {{ next_wave.wave.number }}{{ icon("arrow_forward", cls="icon-directional") }}</a>
+      {% else %}<a class="btn btn-on-hero mt-xs" href="/schedule">See the schedule{{ icon("arrow_forward", cls="icon-directional") }}</a>{% endif %}
+      {% endif %}
+    </div>
+    {% set oob = false %}{% include "partials/wave_ring.html" %}
+  </section>
+  {% include "partials/wave_stats.html" %}
   <div class="grid gap-lg xl:grid-cols-12">
-    <aside class="flex flex-col gap-md xl:col-span-4">
-      <section class="card" aria-labelledby="wave-h">
-        <div class="card-header"><h2 id="wave-h" class="section-title flex items-center gap-xs">{{ icon("play_arrow", cls="text-primary-container") }}Wave {{ w.wave.number }}</h2>{{ wave_badge(w.wave.state.value) }}</div>
-        {% set state = w.wave.state.value %}
-        {% if state == "scheduled" or (state in ("open", "closing") and not w.pool_open) %}
-        <form method="post" action="/waves/open" class="flex flex-col gap-sm">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
-          <div class="field">
-            <label class="label" for="code">Wave code</label>
-            <input class="input input-mono text-body-lg" id="code" name="code" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" required maxlength="40" aria-describedby="code-help">
-            <p id="code-help" class="help">{% if state == "scheduled" %}The coordinator gives you this code just before the wave.{% else %}The master restarted: type the code again to let new students start. Students already writing are not affected.{% endif %}</p>
-          </div>
-          <button type="submit" class="btn btn-primary" data-busy-label="Opening… (checking the code takes a moment)">{{ icon("lock_open") }}{% if state == "scheduled" %}Open wave {{ w.wave.number }}{% else %}Re-enter code{% endif %}</button>
-        </form>
-        {% endif %}
-        {% if state == "open" %}
-        <form method="post" action="/waves/close" class="mt-sm"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
-          <button type="submit" class="btn btn-secondary w-full">{{ icon("stop_circle") }}Close wave (no more starts)</button></form>
-        {% elif state == "closing" %}
-        <form method="post" action="/waves/seal" class="mt-sm flex flex-col gap-xs"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}"><input type="hidden" name="wave" value="{{ w.wave.number }}">
-          <button type="submit" class="btn btn-primary w-full">{{ icon("lock") }}Seal results</button>
-          <p class="help">Sealing is refused while anyone is still writing. Their time runs out on its own.</p></form>
-        {% set next_wave = ex.waves|selectattr("wave.state.value", "equalto", "scheduled")|first %}
-        {% set writing = w.people|selectattr("state", "equalto", "started")|list|length %}
-        {% if next_wave %}<p class="mt-sm text-body-sm">{% if writing %}{{ writing }} still writing. {% endif %}You can open <a class="font-semibold text-secondary hover:underline" href="/?w={{ pkg }}:{{ next_wave.wave.number }}">wave {{ next_wave.wave.number }}</a> now: each PC takes its next student a minute after its student finishes.</p>{% endif %}
-        {% elif state in ("sealed", "exported", "acknowledged") %}
-        <p class="text-body-sm text-on-surface-variant">Results sealed{% if w.wave.sealed_at %} at <span class="tnum">{{ w.wave.sealed_at|local("%H:%M") }}</span>{% endif %}.</p>
-        {% endif %}
+    <div class="flex flex-col gap-md xl:col-span-8">
+      <section class="card" aria-labelledby="seats-h">
+        <div class="card-header"><h2 id="seats-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}Lab seats</h2><span class="help">Updates every 5 seconds</span></div>
+        <div id="seats" hx-get="/live/{{ pkg }}/{{ w.wave.number }}" hx-trigger="every 5s" hx-swap="innerHTML">{% include "partials/seat_matrix.html" %}</div>
       </section>
-
+      <section class="card" aria-labelledby="ev-h">
+        <div class="card-header"><h2 id="ev-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent events</h2></div>
+        {% macro event_row(e) %}<li class="flex gap-sm py-xs"><time class="shrink-0 text-on-surface-variant tnum">{{ e.at|local("%H:%M:%S") }}</time><span dir="ltr">{{ event_text(e.kind, e.wave, e.detail, names) }}</span></li>{% endmacro %}
+        {% if events %}
+        <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events[:10] %}{{ event_row(e) }}{% endfor %}</ol>
+        {% if events|length > 10 %}<details class="mt-xs"><summary class="cursor-pointer text-body-sm text-secondary">Show {{ events|length - 10 }} earlier events</summary><ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events[10:] %}{{ event_row(e) }}{% endfor %}</ol></details>{% endif %}
+        {% else %}<p class="text-body-sm text-on-surface-variant">Nothing has happened yet today.</p>{% endif %}
+      </section>
+    </div>
+    <aside class="flex flex-col gap-md xl:col-span-4">
       {% if w.wave.state.value in ("scheduled", "open") %}
       <details class="card" aria-labelledby="checkin-h">
         <summary class="cursor-pointer"><h2 id="checkin-h" class="section-title inline-flex items-center gap-xs">{{ icon("person_add", cls="text-primary-container") }}Check a student in by hand</h2><span class="help mt-xs block">Students sign in at the PCs themselves. Use this for a student without their password or locked out after wrong tries.</span></summary>
@@ -104,20 +125,6 @@
       {% endif %}
     </aside>
 
-    <div class="flex flex-col gap-md xl:col-span-8">
-      <section class="card" aria-labelledby="seats-h">
-        <div class="card-header"><h2 id="seats-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}Lab seats</h2><span class="help">Updates every 5 seconds</span></div>
-        <div id="seats" hx-get="/live/{{ pkg }}/{{ w.wave.number }}" hx-trigger="every 5s" hx-swap="innerHTML">{% include "partials/seat_matrix.html" %}</div>
-      </section>
-      <section class="card" aria-labelledby="ev-h">
-        <div class="card-header"><h2 id="ev-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent events</h2></div>
-        {% macro event_row(e) %}<li class="flex gap-sm py-xs"><time class="shrink-0 text-on-surface-variant tnum">{{ e.at|local("%H:%M:%S") }}</time><span dir="ltr">{{ event_text(e.kind, e.wave, e.detail, names) }}</span></li>{% endmacro %}
-        {% if events %}
-        <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events[:10] %}{{ event_row(e) }}{% endfor %}</ol>
-        {% if events|length > 10 %}<details class="mt-xs"><summary class="cursor-pointer text-body-sm text-secondary">Show {{ events|length - 10 }} earlier events</summary><ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in events[10:] %}{{ event_row(e) }}{% endfor %}</ol></details>{% endif %}
-        {% else %}<p class="text-body-sm text-on-surface-variant">Nothing has happened yet today.</p>{% endif %}
-      </section>
-    </div>
   </div>
   {% endif %}
 {% endblock %}

@@ -75,6 +75,8 @@ class Overview:
     audit: list[t.AuditEntry]
     attention: list[Attention]
     upcoming: list[Upcoming]
+    # published exams whose window is open now: (waves planned, waves whose results arrived)
+    waves_now: tuple[int, int] = (0, 0)
 
 
 UPCOMING_DAYS = 7
@@ -163,6 +165,20 @@ def _upcoming(
     return sorted(out, key=lambda u: u.starts)
 
 
+def _waves_now(
+    active: list[tuple[t.Exam, str, str]],
+    facts: dict[str, tuple[int, int, datetime | None, list[str]]],
+    now: datetime,
+) -> tuple[int, int]:
+    """(planned, received) waves of the published exams whose window is open now."""
+    planned = received = 0
+    for exam, _subject, _recipe in active:
+        if exam.status is ExamStatus.PUBLISHED and exam.valid_from <= now <= exam.valid_until:
+            waves, arrived, _first, _labs = facts.get(exam.id, (0, 0, None, []))
+            planned, received = planned + waves, received + arrived
+    return planned, received
+
+
 def parse_chapters(text: str) -> list[int]:
     """'1,2,3' or '1-4' or '1-3, 5' -> [1, 2, 3, 5]."""
     chapters: set[int] = set()
@@ -208,6 +224,7 @@ class AdminController:
             audit=audit,
             attention=_attention(active, facts, labs, now),
             upcoming=_upcoming(active, facts, now),
+            waves_now=_waves_now(active, facts, now),
         )
 
     # ---- people -----------------------------------------------------------------------------

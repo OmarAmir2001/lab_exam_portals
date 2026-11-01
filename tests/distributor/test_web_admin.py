@@ -63,7 +63,8 @@ async def test_only_coordinators_see_the_console(db, settings) -> None:
     assert "Admin console" not in page.text
     admin = await _admin(db, settings)
     overview = await admin.client.get("/admin")
-    assert overview.status_code == 200 and "Active doctors" in overview.text
+    assert overview.status_code == 200 and "Exams published" in overview.text
+    assert "/admin/users" not in page.text  # the doctor's sidebar has no admin sections
 
 
 async def test_people_create_deactivate_reset(db, settings) -> None:

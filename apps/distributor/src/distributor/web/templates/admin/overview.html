@@ -1,65 +1,101 @@
 {% extends "admin/_layout.html" %}
-{% from "_ui.html" import icon, metric, status_badge with context %}
+{% from "_ui.html" import icon, metric, ring, status_badge with context %}
 {% block title %}Admin console{% endblock %}
-{% block heading %}Overview{% endblock %}
+{% block band %}
+{% set hour = now()|local("%H")|int %}
+<section class="page-head" aria-labelledby="page-h">
+  <div class="flex flex-col gap-xs">
+    <p class="page-date">{{ now()|local("%A, %d %B %Y") }}</p>
+    <h1 id="page-h" class="font-headline text-headline-xl text-on-surface">Good {{ "morning" if hour < 12 else ("afternoon" if hour < 17 else "evening") }}, <bdi>{{ user.display_name }}</bdi></h1>
+  </div>
+</section>
+{% endblock %}
 {% block content %}
 {% set o = overview %}
-<div class="mb-lg grid gap-lg lg:grid-cols-12">
-  <section class="card lg:col-span-7" aria-labelledby="att-h">
-    <h2 id="att-h" class="section-title mb-sm">Needs attention</h2>
-    {% if o.attention %}
-    <ul class="flex flex-col divide-y divide-border">
-      {% for a in o.attention %}
-      <li class="flex flex-wrap items-center justify-between gap-sm py-sm">
-        <span class="flex items-start gap-sm">{{ icon({"danger": "error", "warn": "warning", "info": "info"}[a.severity], cls="mt-0.5 size-5 " ~ {"danger": "text-danger", "warn": "text-warn", "info": "text-secondary"}[a.severity]) }}<span dir="auto">{{ a.text }}</span></span>
-        <a class="btn btn-secondary btn-sm" href="{{ a.href }}">{{ a.action }}{{ icon("arrow_forward", cls="icon-directional") }}</a>
-      </li>
-      {% endfor %}
-    </ul>
+{# the hero: the most urgent thing to do, or the next exam, or nothing waiting #}
+{% set first = o.attention[0] if o.attention else none %}
+{% set planned, received = o.waves_now %}
+<section class="hero" aria-labelledby="next-h">
+  <div class="flex flex-col items-start gap-sm">
+    <span class="hero-kicker">{{ icon("flag") }}{% if first %}Your next step{% if o.attention|length > 1 %} · 1 of {{ o.attention|length }}{% endif %}{% elif o.upcoming %}Next exam{% else %}All clear{% endif %}</span>
+    {% if first %}
+    <h2 id="next-h" class="hero-title" dir="auto">{{ first.action }}</h2>
+    <p class="hero-body" dir="auto">{{ first.text }}</p>
+    <a class="btn btn-on-hero mt-xs" href="{{ first.href }}">{{ first.action }}{{ icon("arrow_forward", cls="icon-directional") }}</a>
+    {% elif o.upcoming %}{% set u = o.upcoming[0] %}
+    <h2 id="next-h" class="hero-title" dir="auto">{{ u.exam.title }}</h2>
+    <p class="hero-body tnum">{{ u.subject }} · {% if u.timed %}first wave {{ u.starts|local("%a %d %b, %H:%M") }}{% else %}from {{ u.starts|local("%a %d %b") }}{% endif %} · {{ u.labs|join(", ") }}. Nothing else needs you before it.</p>
+    <a class="btn btn-on-hero mt-xs" href="/admin/exams/{{ u.exam.id }}">Open exam{{ icon("arrow_forward", cls="icon-directional") }}</a>
     {% else %}
-    <p class="flex items-center gap-xs text-body-md text-on-surface-variant">{{ icon("check_circle", cls="text-ok") }}Nothing waiting: exams are published, labs are enrolled and every finished wave has sent its results.</p>
+    <h2 id="next-h" class="hero-title">Nothing waiting</h2>
+    <p class="hero-body">Exams are published, labs are enrolled and every finished wave has sent its results. No exam in the next 7 days.</p>
+    <a class="btn btn-on-hero mt-xs" href="/admin/engine">Plan exams{{ icon("arrow_forward", cls="icon-directional") }}</a>
     {% endif %}
-  </section>
-  <section class="card lg:col-span-5" aria-labelledby="up-h">
-    <div class="mb-sm flex items-center justify-between gap-sm"><h2 id="up-h" class="section-title">Today and the next 7 days</h2><a class="btn btn-link" href="/admin/exams">All exams{{ icon("arrow_forward", cls="icon-directional") }}</a></div>
-    {% if o.upcoming %}
-    <ul class="flex flex-col divide-y divide-border">
-      {% for u in o.upcoming %}
-      <li class="flex flex-wrap items-center justify-between gap-sm py-sm">
-        <span class="flex flex-col">
-          <a class="font-semibold text-secondary hover:underline" href="/admin/exams/{{ u.exam.id }}" dir="auto">{{ u.exam.title }}</a>
-          <span class="text-body-sm text-on-surface-variant tnum">{{ u.subject }} · {% if u.timed %}first wave {{ u.starts|local("%a %d %b, %H:%M") }}{% else %}from {{ u.starts|local("%a %d %b") }}{% endif %} · {{ u.labs|join(", ") }}</span>
-        </span>
-        {% if u.running %}<span class="badge badge-ok">{{ icon("play_arrow") }}Within its window</span>{% endif %}{{ status_badge(u.exam.status.value) }}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="text-body-md text-on-surface-variant">No built or published exam in the next 7 days. Create one under <a class="text-secondary hover:underline" href="/admin/exams">Exams</a> or from a plan in the <a class="text-secondary hover:underline" href="/admin/engine">Exam engine</a>.</p>
-    {% endif %}
-  </section>
-</div>
+  </div>
+  {% if planned %}{{ ring(received * 100 // planned, received ~ "/" ~ planned, "waves reported", received ~ " of " ~ planned ~ " waves of exams running now have sent results") }}{% endif %}
+</section>
+
+{% set built = o.exams.get("built", 0) %}
+{% set missing = o.labs_total - o.labs_enrolled %}
 <div class="grid gap-md sm:grid-cols-2 xl:grid-cols-4">
-  {{ metric(o.users.get("doctor", 0), "Active doctors", "neutral", "group") }}
-  {{ metric(o.subjects, "Subjects", "neutral", "menu_book") }}
-  {{ metric(o.labs_enrolled ~ " / " ~ o.labs_total, "Labs enrolled", "ok" if o.labs_enrolled == o.labs_total and o.labs_total else "warn", "lab_profile") }}
-  {{ metric(o.exams.get("published", 0), "Exams published", "ok", "publish") }}
+  {{ metric(o.exams.get("published", 0), "Exams published", "ok", "publish", (built ~ " built, not yet published") if built else "None waiting to publish") }}
+  {{ metric(o.upcoming|length, "Exams in the next 7 days", "neutral", "schedule", ("Next: " ~ o.upcoming[0].exam.title) if o.upcoming else "None scheduled") }}
+  {{ metric(o.labs_enrolled ~ " / " ~ o.labs_total, "Labs enrolled", "ok" if o.labs_total and not missing else "warn", "lab_profile", (missing ~ " can't download exams yet") if missing else ("Every lab master can download" if o.labs_total else "No labs yet")) }}
+  {{ metric(o.subjects, "Subjects", "neutral", "menu_book", o.users.get("doctor", 0) ~ " active doctors") }}
 </div>
-<div class="mt-lg grid gap-lg lg:grid-cols-12">
-  <section class="card lg:col-span-7" aria-labelledby="res-h">
-    <div class="card-header"><h2 id="res-h" class="section-title flex items-center gap-xs">{{ icon("cloud_done", cls="text-primary-container") }}Results received from labs</h2></div>
-    {% if o.results %}
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table">
-      <thead><tr><th scope="col">Exam</th><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col" class="num">Checked in</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Locked</th><th scope="col">Received</th></tr></thead>
-      <tbody>{% for r in o.results %}{% set n = r.payload.counts %}
-        <tr><td class="font-mono">{{ r.exam_id }}</td><td class="font-mono">{{ r.lab_id }}</td><td class="num">{{ r.wave }}</td><td class="num">{{ n.checked_in }}/{{ n.roster }}</td><td class="num">{{ n.submitted }}</td><td class="num">{{ n.locked_by_timeout }}</td><td class="tnum">{{ r.received_at|local }}</td></tr>
-      {% endfor %}</tbody>
-    </table></div>
-    {% else %}<p class="text-body-md text-on-surface-variant">No results yet. Sealed waves arrive here when each lab master syncs.</p>{% endif %}
-  </section>
-  <section class="card lg:col-span-5" aria-labelledby="aud-h">
-    <div class="card-header"><h2 id="aud-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent activity</h2><a class="btn btn-link" href="/admin/audit">Full log{{ icon("arrow_forward", cls="icon-directional") }}</a></div>
-    <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in o.audit %}<li class="flex flex-wrap gap-x-sm py-xs"><time class="text-on-surface-variant tnum">{{ e.at|local("%m-%d %H:%M") }}</time><span class="font-semibold">{{ e.actor }}</span><span>{{ e.action.value.replace("_", " ") }}</span></li>{% endfor %}</ol>
-  </section>
+
+<div class="grid gap-lg lg:grid-cols-12">
+  <div class="flex flex-col gap-lg lg:col-span-8">
+    <section class="card" aria-labelledby="up-h">
+      <div class="card-header"><h2 id="up-h" class="section-title flex items-center gap-xs">{{ icon("schedule", cls="text-primary-container") }}Today and the next 7 days</h2><a class="btn btn-link" href="/admin/exams">All exams{{ icon("arrow_forward", cls="icon-directional") }}</a></div>
+      {% if o.upcoming %}
+      <ul class="flex flex-col divide-y divide-border">
+        {% for u in o.upcoming %}
+        <li class="flex flex-wrap items-center justify-between gap-sm py-sm">
+          <span class="flex flex-col">
+            <a class="font-semibold text-secondary hover:underline" href="/admin/exams/{{ u.exam.id }}" dir="auto">{{ u.exam.title }}</a>
+            <span class="text-body-sm text-on-surface-variant tnum">{{ u.subject }} · {% if u.timed %}first wave {{ u.starts|local("%a %d %b, %H:%M") }}{% else %}from {{ u.starts|local("%a %d %b") }}{% endif %} · {{ u.labs|join(", ") }}</span>
+          </span>
+          <span class="flex flex-wrap gap-xs">{% if u.running %}<span class="badge badge-ok">{{ icon("play_arrow") }}Within its window</span>{% endif %}{{ status_badge(u.exam.status.value) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-body-md text-on-surface-variant">No built or published exam in the next 7 days. Create one under <a class="text-secondary hover:underline" href="/admin/exams">Exams</a> or from a plan in the <a class="text-secondary hover:underline" href="/admin/engine">Exam engine</a>.</p>
+      {% endif %}
+    </section>
+    <section class="card" aria-labelledby="res-h">
+      <div class="card-header"><h2 id="res-h" class="section-title flex items-center gap-xs">{{ icon("cloud_done", cls="text-primary-container") }}Results received from labs</h2><a class="btn btn-link" href="/results">All results{{ icon("arrow_forward", cls="icon-directional") }}</a></div>
+      {% if o.results %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table">
+        <thead><tr><th scope="col">Exam</th><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col" class="num">Checked in</th><th scope="col" class="num">Submitted</th><th scope="col" class="num">Locked</th><th scope="col">Received</th></tr></thead>
+        <tbody>{% for r in o.results %}{% set n = r.payload.counts %}
+          <tr><td class="font-mono">{{ r.exam_id }}</td><td class="font-mono">{{ r.lab_id }}</td><td class="num">{{ r.wave }}</td><td class="num">{{ n.checked_in }}/{{ n.roster }}</td><td class="num">{{ n.submitted }}</td><td class="num">{{ n.locked_by_timeout }}</td><td class="tnum">{{ r.received_at|local }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<p class="text-body-md text-on-surface-variant">No results yet. Sealed waves arrive here when each lab master syncs.</p>{% endif %}
+    </section>
+  </div>
+  <div class="flex flex-col gap-lg lg:col-span-4">
+    <section class="card" aria-labelledby="att-h">
+      <div class="card-header"><h2 id="att-h" class="section-title flex items-center gap-xs">{{ icon("warning", cls="text-warn") }}Needs attention</h2>{% if o.attention %}<span class="badge badge-warn">{{ o.attention|length }}</span>{% endif %}</div>
+      {% if o.attention %}
+      <ul class="flex flex-col divide-y divide-border">
+        {% for a in o.attention %}
+        <li class="flex flex-col gap-xs py-sm">
+          <span class="flex items-start gap-sm text-body-sm">{{ icon({"danger": "error", "warn": "warning", "info": "info"}[a.severity], cls="mt-0.5 size-5 " ~ {"danger": "text-danger", "warn": "text-warn", "info": "text-secondary"}[a.severity]) }}<span dir="auto">{{ a.text }}</span></span>
+          <a class="btn btn-link ms-lg self-start" href="{{ a.href }}">{{ a.action }}{{ icon("arrow_forward", cls="icon-directional") }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="flex items-center gap-xs text-body-sm text-on-surface-variant">{{ icon("check_circle", cls="text-ok") }}Nothing waiting.</p>
+      {% endif %}
+    </section>
+    <section class="card" aria-labelledby="aud-h">
+      <div class="card-header"><h2 id="aud-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent activity</h2><a class="btn btn-link" href="/admin/audit">Full log{{ icon("arrow_forward", cls="icon-directional") }}</a></div>
+      <ol class="flex flex-col divide-y divide-border text-body-sm">{% for e in o.audit %}<li class="flex flex-wrap gap-x-sm py-xs"><time class="text-on-surface-variant tnum">{{ e.at|local("%m-%d %H:%M") }}</time><span class="font-semibold">{{ e.actor }}</span><span>{{ e.action.value.replace("_", " ") }}</span></li>{% endfor %}</ol>
+    </section>
+  </div>
 </div>
 {% endblock %}

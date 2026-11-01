@@ -1,0 +1,5 @@
+{# The hero's ring: how many of the wave's students submitted. Out-of-band on live refresh. #}
+{% from "_ui.html" import ring %}
+{% set submitted = w.people|selectattr("state", "equalto", "submitted")|list|length %}
+{% set roster = w.roster|length %}
+<div id="wave-ring" {% if oob %}hx-swap-oob="true"{% endif %}>{{ ring(submitted * 100 // roster if roster else 0, submitted ~ "/" ~ roster, "submitted", submitted ~ " of " ~ roster ~ " students submitted") }}</div>
