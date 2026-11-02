@@ -41,8 +41,12 @@ async def relay(listen: int, portal_host: str, portal_port: int, pc: str) -> Non
         await asyncio.gather(_pipe(client_r, master_w), _pipe(master_r, client_w))
 
     server = await asyncio.start_server(handle, "127.0.0.1", listen)
-    async with server:
+    try:
         await server.serve_forever()
+    finally:
+        # An open kiosk tab keeps its connection open: drop it, or stopping would wait forever.
+        server.close()
+        server.abort_clients()
 
 
 def main() -> None:

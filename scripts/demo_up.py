@@ -10,7 +10,11 @@ What it does, in order (each step is safe to repeat):
   4. applies database migrations for the distributor and every lab master;
   5. starts distributor-sync, distributor-web and one lab master per demo lab, plus a kiosk relay
      per seat (the master knows a PC only by its address; a relay connects from the seat's one);
-  6. prints where everything is, and waits. Ctrl+C stops every app (the database keeps running).
+  6. prints where everything is, and waits. Ctrl+C (or closing the terminal) stops every app;
+     the database keeps running.
+
+If a demo was left running (its terminal killed outright, for instance):
+    uv run python scripts/demo_up.py --stop
 
 Logs go to var/dev/logs/. Local demo only: never use this to run a real exam.
 """
@@ -18,6 +22,7 @@ Logs go to var/dev/logs/. Local demo only: never use this to run a real exam.
 import argparse
 import asyncio
 import contextlib
+import json
 import os
 import shutil
 import signal
@@ -158,6 +163,69 @@ def prepare(build: bool) -> list[Lab]:
     return found
 
 
+PIDFILE = LOGS / "demo.pids"
+OUR_PROGRAMS = ("demo_up.py", "distributor-sync", "distributor-web", "lab-master")
+
+
+def _argv(pid: int) -> list[str]:
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return []
+    return [part.decode(errors="replace") for part in raw.split(b"\0") if part]
+
+
+def _ours(pid: int) -> bool:
+    """Only a Python interpreter running one of this repo's demo programs (never a shell that
+    merely mentions one, nor `--stop` itself)."""
+    argv = _argv(pid)
+    if not argv or not Path(argv[0]).name.startswith("python") or "--stop" in argv:
+        return False
+    command = " ".join(argv)
+    return str(ROOT) in command and any(Path(arg).name in OUR_PROGRAMS for arg in argv[1:3])
+
+
+def leftover_pids() -> list[int]:
+    """Demo processes still running: from the pid file, plus a scan for this repo's programs
+    (a launcher killed outright leaves its apps running)."""
+    found = set()
+    with contextlib.suppress(OSError, ValueError):
+        recorded = json.loads(PIDFILE.read_text())
+        found |= {
+            int(p) for p in [recorded.get("launcher"), *recorded.get("apps", {}).values()] if p
+        }
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit():
+            found.add(int(entry.name))
+    me = os.getpid()
+    return sorted(p for p in found if p != me and _ours(p))
+
+
+def stop_leftovers() -> None:
+    pids = leftover_pids()
+    if not pids:
+        say("Nothing to stop: no demo process is running")
+        PIDFILE.unlink(missing_ok=True)
+        return
+    say(f"Stopping {len(pids)} demo process(es)")
+    for sig, wait in (
+        (signal.SIGINT, STOP_GRACE_SECONDS),
+        (signal.SIGTERM, 5),
+        (signal.SIGKILL, 2),
+    ):
+        for pid in pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, sig)
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline and any(_ours(p) for p in pids):
+            time.sleep(0.5)
+        pids = [p for p in pids if _ours(p)]
+        if not pids:
+            break
+    PIDFILE.unlink(missing_ok=True)
+    say("Stopped." if not pids else f"Could not stop: {pids}")
+
+
 def check_ports(found: list[Lab]) -> None:
     ports = [WEB_PORT, SYNC_PORT]
     for lab in found:
@@ -165,8 +233,9 @@ def check_ports(found: list[Lab]) -> None:
     busy = [p for p in ports if port_in_use(p)]
     if busy:
         fail(
-            f"ports already in use: {', '.join(map(str, busy))}. Is the demo already running "
-            "(another terminal)? Stop it first."
+            f"ports already in use: {', '.join(map(str, busy))}. The demo is probably still "
+            "running (another terminal, or left over after its terminal was closed). Stop it "
+            "with: uv run python scripts/demo_up.py --stop"
         )
 
 
@@ -187,6 +256,7 @@ def start(
 
 def stop(processes: dict[str, subprocess.Popen]) -> None:
     say("Stopping the apps")
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # a second Ctrl+C mustn't leave apps behind
     for process in processes.values():
         if process.poll() is None:
             process.send_signal(signal.SIGINT)
@@ -197,6 +267,7 @@ def stop(processes: dict[str, subprocess.Popen]) -> None:
         except subprocess.TimeoutExpired:
             print(f"   {name} did not stop in time; killing it")
             process.kill()
+    PIDFILE.unlink(missing_ok=True)
 
 
 def banner(found: list[Lab]) -> None:
@@ -230,7 +301,7 @@ async def serve(found: list[Lab], processes: dict[str, subprocess.Popen]) -> Non
     ]
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # SIGHUP: the terminal closed
         loop.add_signal_handler(sig, stop_event.set)
     while not stop_event.is_set():
         for name, process in processes.items():
@@ -247,7 +318,19 @@ async def serve(found: list[Lab], processes: dict[str, subprocess.Popen]) -> Non
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--build", action="store_true", help="rebuild the front end first")
+    parser.add_argument(
+        "--stop", action="store_true", help="stop a demo that is still running, and exit"
+    )
     args = parser.parse_args()
+    if args.stop:
+        stop_leftovers()
+        return
+
+    def interrupted(*_: object) -> None:  # closing the terminal counts as Ctrl+C
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGHUP, interrupted)
+    signal.signal(signal.SIGTERM, interrupted)
 
     found = prepare(args.build)
     if not found:
@@ -265,6 +348,11 @@ def main() -> None:
         processes[f"master-{lab.lab_id}"] = start(
             f"master-{lab.lab_id}", ["uv", "run", "lab-master"], MASTER, env=lab.env
         )
+    PIDFILE.write_text(
+        json.dumps(
+            {"launcher": os.getpid(), "apps": {name: p.pid for name, p in processes.items()}}
+        )
+    )
     try:
         checks = [f"http://127.0.0.1:{WEB_PORT}/api/v1/ready"]
         checks += [f"http://127.0.0.1:{lab.admin_port}/api/v1/health" for lab in found]

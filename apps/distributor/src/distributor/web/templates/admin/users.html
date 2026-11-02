@@ -5,7 +5,8 @@
 {% block content %}
 <div class="grid gap-lg lg:grid-cols-12">
   <section class="card lg:col-span-8" aria-labelledby="list-h">
-    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("group", cls="text-primary-container") }}Accounts</h2></div>
+    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("group", cls="text-primary-container") }}Doctors and coordinators</h2></div>
+    <p class="help mb-sm">Remove access signs the person out everywhere, blocks sign-in and takes them off their subjects. Their questions and the audit log keep their name. Restore access later if needed (add their subjects again under Subjects).</p>
     <div class="overflow-x-auto">
     <table class="table">
       <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Subjects</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -15,7 +16,7 @@
           <td><span class="font-semibold" dir="auto">{{ u.display_name }}</span><br><span class="font-mono text-label-sm text-on-surface-variant">{{ u.username }}</span></td>
           <td>{{ "Coordinator" if u.role.value == "admin" else "Doctor" }}</td>
           <td><span class="flex flex-wrap gap-xs">{% for c in codes %}<span class="badge badge-info">{{ c }}</span>{% else %}<span class="text-on-surface-variant">-</span>{% endfor %}</span></td>
-          <td>{% if u.is_active %}<span class="badge badge-ok">{{ icon("check_circle") }}Active</span>{% else %}<span class="badge badge-neutral">{{ icon("lock") }}Deactivated</span>{% endif %}</td>
+          <td>{% if u.is_active %}<span class="badge badge-ok">{{ icon("check_circle") }}Active</span>{% else %}<span class="badge badge-neutral">{{ icon("lock") }}Access removed</span>{% endif %}</td>
           <td>
             <details class="relative">
               <summary class="btn btn-secondary btn-sm list-none">Manage</summary>
@@ -27,7 +28,7 @@
                 </form>
                 {% if u.id != user.id %}
                 <form method="post" action="/admin/users/{{ u.id }}/active">{{ csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.is_active else 'true' }}">
-                  <button class="btn btn-sm w-full {{ 'btn-danger' if u.is_active else 'btn-secondary' }}" type="submit">{{ icon("lock" if u.is_active else "lock_open") }}{{ "Deactivate" if u.is_active else "Reactivate" }}</button></form>
+                  <button class="btn btn-sm w-full {{ 'btn-danger' if u.is_active else 'btn-secondary' }}" type="submit">{{ icon("lock" if u.is_active else "lock_open") }}{{ "Remove access" if u.is_active else "Restore access" }}</button></form>
                 {% endif %}
               </div>
             </details>
@@ -39,7 +40,7 @@
     </div>
   </section>
   <section class="card lg:col-span-4" aria-labelledby="new-h">
-    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("person_add", cls="text-primary-container") }}New account</h2></div>
+    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("person_add", cls="text-primary-container") }}Add a doctor or coordinator</h2></div>
     <form method="post" action="/admin/users" class="flex flex-col gap-md">{{ csrf() }}
       <div class="field"><label class="label" for="username">Username</label><input class="input" id="username" name="username" required maxlength="64" autocomplete="off" value="{{ form.username if form else '' }}" aria-describedby="u-help"><p id="u-help" class="help">Lower-case, e.g. dr.amal</p></div>
       <div class="field"><label class="label" for="display_name">Name</label><input class="input" id="display_name" name="display_name" required maxlength="200" dir="auto" value="{{ form.display_name if form else '' }}"></div>

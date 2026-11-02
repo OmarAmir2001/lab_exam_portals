@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 from distributor.controllers.admin import AdminError, parse_chapters
-from distributor.enums import UserRole
+from distributor.enums import AuditAction, UserRole
 from distributor.models import tables as t
 from exam_core.keys import KeyRole, generate_key_bundle
 from exam_tools import keygen
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from tests.distributor.conftest import csrf_from
 from tests.distributor.helpers import PASSWORD, add_doctor, roster_xlsx, sample_upload, signed_in
@@ -338,3 +338,33 @@ async def test_change_own_password(db, settings) -> None:
     )
     assert ok.status_code == 200 and "Password changed" in ok.text
     _ = io
+
+
+async def test_removing_a_doctor_signs_them_out_and_takes_them_off_their_subjects(
+    db, settings
+) -> None:
+    await add_doctor(db, settings, "dr.amal", "CS101", "IS201")
+    doctor = await signed_in(db, settings, "dr.amal")
+    admin = await _admin(db, settings)
+    async with db.sessionmaker() as session:
+        doctor_id = await session.scalar(select(t.User.id).where(t.User.username == "dr.amal"))
+    removed = await admin.client.post(
+        f"/admin/users/{doctor_id}/active", data={"csrf_token": admin.csrf, "active": "false"}
+    )
+    assert removed.status_code == 303
+    assert (await doctor.client.get("/subjects")).status_code == 303  # signed out
+    async with db.sessionmaker() as session:
+        owned = await session.scalar(
+            select(func.count())
+            .select_from(t.SubjectOwner)
+            .where(t.SubjectOwner.user_id == doctor_id)
+        )
+        entry = await session.scalar(
+            select(t.AuditEntry)
+            .where(t.AuditEntry.action == AuditAction.USER_UPDATED)
+            .order_by(t.AuditEntry.id.desc())
+        )
+    assert owned == 0
+    assert sorted(entry.details["subjects_removed"]) == ["CS101", "IS201"]
+    page = await admin.client.get("/admin/users")
+    assert "Restore access" in page.text and "Access removed" in page.text

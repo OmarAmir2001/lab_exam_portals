@@ -18,7 +18,7 @@
 {% macro badge_for(table, value) -%}{%- set b = table[value] -%}<span class="badge {{ b[0] }}">{{ icon(b[1]) }}{{ b[2] }}</span>{%- endmacro %}
 {% block title %}Results · {{ exam.title }}{% endblock %}
 {% block band %}
-{% call band(exam.title, crumbs=[("Results", "/results")], subtitle=report.subject ~ " · " ~ exam.id ~ " · " ~ (exam.valid_from|local) ~ " → " ~ (exam.valid_until|local) ~ " (" ~ timezone_name ~ ")") %}
+{% call band(exam.title, crumbs=[("Results", "/results")], subtitle=report.subject ~ " · " ~ exam.id ~ ((" · re-run of " ~ exam.rerun_of) if exam.rerun_of else "") ~ " · " ~ (exam.valid_from|local) ~ " → " ~ (exam.valid_until|local) ~ " (" ~ timezone_name ~ ")") %}
   <a class="btn btn-primary" href="/results/{{ exam.id }}/results.csv">{{ icon("download") }}Download CSV</a>
 {% endcall %}
 {% endblock %}

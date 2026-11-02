@@ -157,6 +157,20 @@ class SubjectRepo(_Repo):
     async def by_code(self, code: str) -> t.Subject | None:
         return await self.session.scalar(select(t.Subject).where(t.Subject.code == code))
 
+    async def remove_all_owned_by(self, user_id: uuid.UUID) -> list[str]:
+        """Take a person off every subject; returns the subject codes they owned."""
+        codes = list(
+            (
+                await self.session.scalars(
+                    select(t.Subject.code)
+                    .join(t.SubjectOwner, t.SubjectOwner.subject_id == t.Subject.id)
+                    .where(t.SubjectOwner.user_id == user_id)
+                )
+            ).all()
+        )
+        await self.session.execute(delete(t.SubjectOwner).where(t.SubjectOwner.user_id == user_id))
+        return codes
+
     async def owned_by(self, code: str, user_id: uuid.UUID) -> t.Subject | None:
         stmt = (
             select(t.Subject)
@@ -518,6 +532,22 @@ class ExamRepo(_Repo):
     async def add_lab(self, exam_id: str, lab_id: str) -> None:
         await self.session.execute(
             pg_insert(t.ExamLab).values(exam_id=exam_id, lab_id=lab_id).on_conflict_do_nothing()
+        )
+
+    async def question_ids_used(self, exam_id: str) -> set[str]:
+        """Every question (any version) that went into any of the exam's packages."""
+        stmt = (
+            select(t.PackageQuestion.question_id)
+            .join(t.Package, t.Package.id == t.PackageQuestion.package_id)
+            .where(t.Package.exam_id == exam_id)
+            .distinct()
+        )
+        return set((await self.session.scalars(stmt)).all())
+
+    async def remove_lab(self, exam_id: str, lab_id: str) -> None:
+        """Its waves, roster, wave codes and packages go with it (ON DELETE CASCADE)."""
+        await self.session.execute(
+            delete(t.ExamLab).where(t.ExamLab.exam_id == exam_id, t.ExamLab.lab_id == lab_id)
         )
 
     async def lab_ids(self, exam_id: str) -> list[str]:

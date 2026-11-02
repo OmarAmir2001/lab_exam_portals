@@ -9,6 +9,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any
 
 from exam_core.enums import ImageMediaType
@@ -146,6 +147,24 @@ def _roster_row(number: int, values: dict[str, Any], problems: list[str]) -> Ros
     return RosterRow(student_id, name, wave)
 
 
+class RosterChoice(StrEnum):
+    """Who sits a re-run."""
+
+    SAME = "same"  # everyone on the original roster, in their waves
+    MISSED = "missed"  # those the results show as absent or never started
+    NEW = "new"  # nobody yet: import a roster
+
+
+MISSED_STATUSES = frozenset({"absent", "checked_in"})
+
+
+def _check_new_exam(exam_id: str, valid_from: datetime, valid_until: datetime) -> None:
+    if not EXAM_ID_RE.fullmatch(exam_id):
+        raise ExamError(["exam IDs are letters, digits, '-' or '_' (e.g. cs101-midterm)"])
+    if valid_until <= valid_from:
+        raise ExamError(["the end of the window must be after its start"])
+
+
 def assign_waves(rows: Sequence[RosterRow], seat_count: int) -> list[tuple[str, str, int]]:
     """Use the file's waves if given; otherwise fill seats wave by wave, by student ID."""
     with_wave = [r for r in rows if r.wave is not None]
@@ -205,12 +224,9 @@ class ExamController:
         lab_ids: Sequence[str],
         actor: str = "cli",
     ) -> None:
-        if not EXAM_ID_RE.fullmatch(exam_id):
-            raise ExamError(["exam IDs are letters, digits, '-' or '_' (e.g. cs101-midterm)"])
+        _check_new_exam(exam_id, valid_from, valid_until)
         if not lab_ids:
             raise ExamError(["choose at least one lab"])
-        if valid_until <= valid_from:
-            raise ExamError(["the end of the window must be after its start"])
         async with self.session.begin():
             subject = await SubjectRepo(self.session).by_code(subject_code)
             if subject is None:
@@ -243,6 +259,190 @@ class ExamController:
                 recipe=recipe_name,
                 labs=list(lab_ids),
             )
+
+    async def rerun_counts(self, source_id: str) -> dict[str, int | None]:
+        """For the "Run again" form: students on the roster, and those the results show missed
+        it (None: no results yet, so it isn't known)."""
+        exams = ExamRepo(self.session)
+        roster = await exams.full_roster(source_id)
+        missed = await self._missed(source_id)
+        await end_read(self.session)
+        return {"same": len(roster), "missed": None if missed is None else len(missed)}
+
+    async def _missed(self, source_id: str) -> set[str] | None:
+        files = (
+            await self.session.scalars(
+                select(t.ResultsFile).where(t.ResultsFile.exam_id == source_id)
+            )
+        ).all()
+        if not files:
+            return None
+        return {
+            s["student_id"]
+            for f in files
+            for s in f.payload.get("students", [])
+            if s.get("status") in MISSED_STATUSES
+        }
+
+    async def create_rerun(
+        self,
+        source_id: str,
+        *,
+        exam_id: str,
+        title: str,
+        valid_from: datetime,
+        valid_until: datetime,
+        roster: RosterChoice,
+        avoid_previous: bool,
+        actor: str,
+    ) -> int:
+        """A new exam from a published one: same subject, recipe, duration and labs; a fresh draw
+        and new wave codes. Returns the number of students put on its roster."""
+        _check_new_exam(exam_id, valid_from, valid_until)
+        async with self.session.begin():
+            exams = ExamRepo(self.session)
+            source = await exams.get(source_id)
+            if source is None:
+                raise ExamError([f"no exam {source_id!r}"])
+            if source.published_at is None:
+                raise ExamError(["only an exam that was published can run again; edit this one"])
+            if await exams.get(exam_id) is not None:
+                raise ExamError([f"exam {exam_id!r} already exists"])
+
+            by_lab: dict[str, list[tuple[str, str, int | None]]] = {}
+            if roster is not RosterChoice.NEW:
+                keep = None
+                if roster is RosterChoice.MISSED:
+                    keep = await self._missed(source_id)
+                    if keep is None:
+                        raise ExamError(
+                            ["no results have arrived yet, so it isn't known who missed it"]
+                        )
+                    if not keep:
+                        raise ExamError(["nobody missed it: everyone in the results sat the exam"])
+                for entry in await exams.full_roster(source_id):
+                    if keep is None or entry.student_id in keep:
+                        wave = entry.wave if roster is RosterChoice.SAME else None
+                        by_lab.setdefault(entry.lab_id, []).append(
+                            (entry.student_id, entry.name, wave)
+                        )
+            labs = (
+                sorted(by_lab) if roster is RosterChoice.MISSED else await exams.lab_ids(source_id)
+            )
+
+            await exams.create(
+                id=exam_id,
+                subject_id=source.subject_id,
+                recipe_id=source.recipe_id,
+                title=title.strip() or source.title,
+                duration_seconds=source.duration_seconds,
+                valid_from=valid_from,
+                valid_until=valid_until,
+                status=ExamStatus.DRAFT,
+                rerun_of=source_id,
+                avoid_previous_questions=avoid_previous,
+            )
+            students = 0
+            for lab_id in labs:
+                await exams.add_lab(exam_id, lab_id)
+                rows = by_lab.get(lab_id, [])
+                if not rows:
+                    continue
+                lab = await LabRepo(self.session).get(lab_id)
+                if lab is None:  # cannot happen: exam_labs has a foreign key to labs
+                    raise ExamError([f"no lab {lab_id!r}"])
+                entries = assign_waves([RosterRow(*row) for row in rows], lab.seat_count)
+                numbers = sorted({w for _, _, w in entries})
+                await exams.replace_roster(
+                    exam_id, lab_id, [(n, generate_wave_code()) for n in numbers], entries
+                )
+                students += len(entries)
+            await AuditRepo(self.session).record(
+                actor,
+                AuditAction.EXAM_CREATED,
+                exam_id=exam_id,
+                rerun_of=source_id,
+                roster=roster.value,
+                students=students,
+                labs=labs,
+                avoid_previous_questions=avoid_previous,
+            )
+        return students
+
+    async def set_avoid_previous(self, exam_id: str, avoid: bool, actor: str) -> None:
+        async with self.session.begin():
+            exams = ExamRepo(self.session)
+            exam = await exams.get(exam_id, lock=True)
+            if exam is None:
+                raise ExamError([f"no exam {exam_id!r}"])
+            if exam.rerun_of is None:
+                raise ExamError(["only a re-run can leave out the original's questions"])
+            if exam.published_at is not None:
+                raise ExamError(["the exam was published: its packages are final"])
+            await self._check_changeable(exam)
+            if exam.avoid_previous_questions is avoid:
+                return
+            exam.avoid_previous_questions = avoid
+            if exam.status is ExamStatus.BUILT:
+                exam.status = ExamStatus.DRAFT  # packages must be built again
+            await AuditRepo(self.session).record(
+                actor, AuditAction.EXAM_UPDATED, exam_id=exam_id, avoid_previous_questions=avoid
+            )
+
+    async def add_lab(self, exam_id: str, lab_id: str, actor: str) -> None:
+        """Add a lab before the exam is first published. Safe to repeat."""
+        async with self.session.begin():
+            exams = ExamRepo(self.session)
+            exam = await self._exam_for_lab_change(exams, exam_id)
+            if await LabRepo(self.session).get(lab_id) is None:
+                raise ExamError([f"no lab {lab_id!r}"])
+            if lab_id in await exams.lab_ids(exam_id):
+                return  # already there: nothing to do
+            await exams.add_lab(exam_id, lab_id)
+            exam.status = ExamStatus.DRAFT  # every lab needs a package: build again
+            await AuditRepo(self.session).record(
+                actor, AuditAction.EXAM_LAB_ADDED, exam_id=exam_id, lab=lab_id
+            )
+
+    async def remove_lab(
+        self, exam_id: str, lab_id: str, actor: str, *, confirmed: bool = True
+    ) -> int:
+        """Remove a lab (and its roster, waves, wave codes and package) before the exam is first
+        published. Returns how many students were on its roster."""
+        async with self.session.begin():
+            exams = ExamRepo(self.session)
+            exam = await self._exam_for_lab_change(exams, exam_id)
+            labs = await exams.lab_ids(exam_id)
+            if lab_id not in labs:
+                raise ExamError([f"lab {lab_id!r} is not part of exam {exam_id!r}"])
+            if len(labs) == 1:
+                raise ExamError(["an exam needs at least one lab: add another lab first"])
+            students = len(await exams.roster(exam_id, lab_id))
+            if students and not confirmed:
+                raise ExamError(
+                    [
+                        f"tick the box to confirm: {lab_id}'s roster ({students} students) "
+                        "is removed too"
+                    ]
+                )
+            await exams.remove_lab(exam_id, lab_id)
+            if exam.status is ExamStatus.BUILT:
+                exam.status = ExamStatus.DRAFT  # the remaining packages no longer match
+            await AuditRepo(self.session).record(
+                actor, AuditAction.EXAM_LAB_REMOVED, exam_id=exam_id, lab=lab_id, students=students
+            )
+        return students
+
+    async def _exam_for_lab_change(self, exams: ExamRepo, exam_id: str) -> t.Exam:
+        exam = await exams.get(exam_id, lock=True)
+        if exam is None:
+            raise ExamError([f"no exam {exam_id!r}"])
+        if exam.published_at is not None:
+            raise ExamError(
+                ["the exam was published, so labs may hold it: its labs can't change any more"]
+            )
+        await self._check_changeable(exam)
+        return exam
 
     async def import_roster(self, exam_id: str, lab_id: str, xlsx: bytes, actor: str) -> int:
         rows = await asyncio.to_thread(parse_roster, xlsx, self.settings.import_limits)
@@ -294,6 +494,10 @@ class ExamController:
         bank = [
             public_question(q) for q in await QuestionRepo(self.session).current_bank(subject.id)
         ]
+        avoiding = exam.avoid_previous_questions and exam.rerun_of is not None
+        if avoiding:  # a re-run: leave out every question the original exam used
+            used = await exams.question_ids_used(exam.rerun_of)  # type: ignore[arg-type]
+            bank = [q for q in bank if q.id not in used]
 
         problems: list[str] = []
         inputs = []
@@ -320,7 +524,13 @@ class ExamController:
                     recipe, bank, pool_factor=self.settings.POOL_FACTOR, rng=rng
                 )
             except PoolError as exc:
-                raise ExamError([i.message for i in exc.issues]) from exc
+                problems = [i.message for i in exc.issues]
+                if avoiding:
+                    problems.append(
+                        f"questions used in {exam.rerun_of} are left out of this re-run; switch "
+                        'off "avoid questions used in the original" to allow them'
+                    )
+                raise ExamError(problems) from exc
 
         needed = {e.question.image for p in plans.values() for e in p.entries if e.question.image}
         images = {

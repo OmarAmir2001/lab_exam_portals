@@ -67,3 +67,6 @@ class AuditAction(StrEnum):
     EXAM_UNARCHIVED = "exam_unarchived"
     RETENTION_CHANGED = "retention_changed"
     RESULTS_PURGED = "results_purged"
+    EXAM_LAB_ADDED = "exam_lab_added"
+    EXAM_LAB_REMOVED = "exam_lab_removed"
+    EXAM_UPDATED = "exam_updated"

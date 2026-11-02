@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from distributor.controllers.exams import ExamController
 from distributor.controllers.lifecycle import ExamLifecycle
 from distributor.controllers.retention import RetentionController, kept_until
 from distributor.enums import AuditAction, UserRole
@@ -134,10 +135,16 @@ class AdminController:
             if user is None:
                 raise AdminError("no such user")
             user.is_active = active
-            if not active:
+            removed: list[str] = []
+            if not active:  # remove access: signed out everywhere, off every subject
                 await SessionRepo(self.session).delete_for_user(user_id)
+                removed = await SubjectRepo(self.session).remove_all_owned_by(user_id)
             await AuditRepo(self.session).record(
-                actor, AuditAction.USER_UPDATED, username=user.username, active=active
+                actor,
+                AuditAction.USER_UPDATED,
+                username=user.username,
+                active=active,
+                subjects_removed=removed,
             )
 
     async def reset_password(self, actor: str, user_id: uuid.UUID, password: str) -> None:
@@ -247,11 +254,17 @@ class AdminController:
         results = await ResultsRepo(self.session).for_exam(exam_id)
         impact = await ExamLifecycle(self.session).impact_of(exam)
         retention = await RetentionController(self.session).read_policy()
+        source = await exams.get(exam.rerun_of) if exam.rerun_of else None
+        in_exam = {lab_id for lab_id, _, _ in labs}
+        other_labs = [
+            lab for lab, _ in await LabRepo(self.session).list_all() if lab.id not in in_exam
+        ]
         await end_read(self.session)
         return {
             "exam": exam,
             "impact": impact,
             "retention": retention,
+            "other_labs": other_labs,
             "kept_until": kept_until(exam, retention),
             "now_utc": datetime.now(UTC),
             "subject": subject,
@@ -267,6 +280,10 @@ class AdminController:
                 for lab_id, students, waves in labs
             ],
             "results": results,
+            "rerun_source": source,
+            "rerun_counts": await ExamController(self.session, self.settings).rerun_counts(exam_id)
+            if exam.published_at is not None
+            else None,
         }
 
     async def audit_page(self, before_id: int | None, limit: int = 50) -> list[t.AuditEntry]:

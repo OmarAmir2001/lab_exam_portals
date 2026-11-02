@@ -3,6 +3,17 @@
 {% block title %}{{ exam.title }} · Admin{% endblock %}
 {% block heading %}<span dir="auto">{{ exam.title }}</span> {{ status_badge(exam.status.value) }}{% if impact.archived %} {{ status_badge("archived") }}{% endif %}{% endblock %}
 {% block content %}
+{% if rerun_source %}
+<section class="alert alert-info mb-md flex flex-wrap items-center justify-between gap-sm" aria-label="Re-run">
+  <span>{{ icon("history") }} Re-run of <a class="font-semibold underline" href="/admin/exams/{{ rerun_source.id }}" dir="auto">{{ rerun_source.title }}</a> <span class="font-mono">({{ rerun_source.id }})</span>: a fresh draw and new wave codes; results are kept separately.</span>
+  {% if exam.published_at is none %}
+  <form method="post" action="/admin/exams/{{ exam.id }}/avoid-previous" class="flex items-center gap-sm">{{ csrf() }}
+    <label class="check text-body-sm"><input type="checkbox" name="avoid" value="yes" {% if exam.avoid_previous_questions %}checked{% endif %}>Avoid questions used in {{ rerun_source.id }}</label>
+    <button class="btn btn-secondary btn-sm" type="submit">Save</button>
+  </form>
+  {% elif exam.avoid_previous_questions %}<span>Questions used in {{ rerun_source.id }} were left out.</span>{% endif %}
+</section>
+{% endif %}
 <div class="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
   <a class="btn btn-link" href="/admin/exams">{{ icon("arrow_back", cls="icon-directional") }}All exams</a>
   <span class="font-mono">{{ exam.id }}</span>·<span class="badge badge-info">{{ subject.code }}</span>·<span>recipe {{ recipe.name }}</span>·<span>{{ exam.duration_seconds // 60 }} minutes per student</span>·<span class="font-mono tnum">{{ exam.valid_from|local }} → {{ exam.valid_until|local }} {{ timezone_name }}</span>
@@ -39,6 +50,13 @@
             {% if not l.enrolled %}<span class="badge badge-warn">{{ icon("warning") }}not enrolled</span>{% endif %}</div>
           {% if l.package %}{{ status_badge(l.package.status.value) }}<span class="font-mono text-label-sm text-on-surface-variant">package {{ l.package.id[:8] }} · {{ (l.package.size / 1024)|round(1) }} KB</span>{% else %}<span class="badge badge-neutral">no package yet</span>{% endif %}
         </div>
+        {% if exam.published_at is none and not impact.archived and exam.status.value != "cancelled" and labs|length > 1 %}
+        <form method="post" action="/admin/exams/{{ exam.id }}/labs/{{ l.lab_id }}/remove" class="flex flex-wrap items-center gap-sm">
+          {{ csrf() }}
+          {% if l.students %}<label class="check text-body-sm"><input type="checkbox" name="confirm" value="yes" required>Also remove its roster ({{ l.students }} students) and wave codes</label>{% endif %}
+          <button class="btn btn-secondary btn-sm" type="submit" aria-label="Remove {{ l.lab_id }} from this exam">{{ icon("close") }}Remove {{ l.lab_id }}</button>
+        </form>
+        {% endif %}
         {% if exam.status.value != "published" %}
         <form method="post" action="/admin/exams/{{ exam.id }}/roster" enctype="multipart/form-data" class="flex flex-wrap items-end gap-sm">{{ csrf() }}<input type="hidden" name="lab_id" value="{{ l.lab_id }}">
           <div class="field min-w-64 flex-1"><label class="label" for="r-{{ l.lab_id }}">{{ "Replace" if l.students else "Import" }} roster (.xlsx: student_id, name, wave)</label><input class="input" id="r-{{ l.lab_id }}" name="roster" type="file" accept=".xlsx" required></div>
@@ -48,6 +66,18 @@
       </li>
       {% endfor %}
     </ul>
+    {% if exam.published_at is none and not impact.archived and exam.status.value != "cancelled" %}
+      {% if other_labs %}
+      <form method="post" action="/admin/exams/{{ exam.id }}/labs" class="mt-md flex flex-wrap items-end gap-sm border-t border-border pt-md">
+        {{ csrf() }}
+        <div class="field min-w-64 flex-1"><label class="label" for="add-lab">Add a lab</label>
+          <select class="input" id="add-lab" name="lab_id" required>{% for lab in other_labs %}<option value="{{ lab.id }}">{{ lab.id }}{% if lab.name %} · {{ lab.name }}{% endif %} · {{ lab.seat_count }} seats</option>{% endfor %}</select></div>
+        <button class="btn btn-secondary" type="submit">{{ icon("add") }}Add lab</button>
+      </form>
+      {% endif %}
+    {% else %}
+      <p class="help mt-sm">{{ icon("lock") }} The labs can't change after the exam is published.</p>
+    {% endif %}
     <p class="help mt-sm">Without a wave column, students are put into waves by student ID, filling each lab's seats. Importing again keeps codes already handed out.</p>
   </section>
 
@@ -70,6 +100,28 @@
       {% else %}<p class="text-body-sm text-on-surface-variant">None yet.</p>{% endif %}
       <a class="btn btn-secondary btn-sm mt-sm" href="/results/{{ exam.id }}">{{ icon("rule") }}Marks, roster check and CSV</a>
     </section>
+    {% if rerun_counts is not none and not impact.archived %}
+    <section class="card flex flex-col gap-sm" aria-labelledby="rerun-h">
+      <h2 id="rerun-h" class="section-title">Run again</h2>
+      <p class="text-body-sm text-on-surface-variant">A new exam with the same subject, recipe, duration and labs: a fresh draw of questions and new wave codes. This exam and its results are not changed.</p>
+      <form method="post" action="/admin/exams/{{ exam.id }}/rerun" class="flex flex-col gap-sm">
+        {{ csrf() }}
+        <div class="field"><label class="label" for="rr-id">New exam ID</label><input class="input input-mono" id="rr-id" name="exam_id" required maxlength="64" pattern="[A-Za-z0-9_-]+" value="{{ exam.id }}-makeup"></div>
+        <div class="field"><label class="label" for="rr-title">Title</label><input class="input" id="rr-title" name="title" maxlength="200" value="{{ exam.title }} (make-up)" dir="auto"></div>
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="field"><label class="label" for="rr-from">From ({{ timezone_name }})</label><input class="input" id="rr-from" name="valid_from" type="datetime-local" required></div>
+          <div class="field"><label class="label" for="rr-until">Until</label><input class="input" id="rr-until" name="valid_until" type="datetime-local" required></div>
+        </div>
+        <fieldset class="flex flex-col gap-xs"><legend class="label">Who sits it</legend>
+          <label class="check text-body-sm"><input type="radio" name="roster" value="same" checked>Same roster ({{ rerun_counts.same }} students)</label>
+          <label class="check text-body-sm"><input type="radio" name="roster" value="missed" {% if not rerun_counts.missed %}disabled{% endif %}>Only those who missed it {% if rerun_counts.missed is none %}(no results yet){% else %}({{ rerun_counts.missed }}: absent or never started){% endif %}</label>
+          <label class="check text-body-sm"><input type="radio" name="roster" value="new">A new roster (import it next)</label>
+        </fieldset>
+        <label class="check text-body-sm"><input type="checkbox" name="avoid_previous" value="yes" checked>Avoid the questions this exam used (needs a large enough bank)</label>
+        <button class="btn btn-secondary w-full" type="submit">{{ icon("history") }}Create the re-run</button>
+      </form>
+    </section>
+    {% endif %}
     <section class="card flex flex-col gap-sm" aria-labelledby="life-h">
       <h2 id="life-h" class="section-title">Remove or archive</h2>
       <p class="text-body-sm text-on-surface-variant">{{ impact.labs }} lab{{ "s" if impact.labs != 1 }} · {{ impact.waves }} wave{{ "s" if impact.waves != 1 }} · {{ impact.students }} student{{ "s" if impact.students != 1 }} · {{ impact.packages }} package{{ "s" if impact.packages != 1 }} · {{ impact.results }} results file{{ "s" if impact.results != 1 }}</p>
