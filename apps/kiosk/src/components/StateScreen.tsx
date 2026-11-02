@@ -55,7 +55,7 @@ export function StateScreen({
           <dl className="grid grid-cols-2 gap-sm rounded-md bg-surface-low p-md text-label-md">
             <div>
               <dt className="eyebrow">{t("connSeat")}</dt>
-              <dd className="font-mono text-headline-sm tnum">{status.seat}</dd>
+              <dd className="font-headline text-headline-sm tnum">{status.seat}</dd>
             </div>
             <div>
               <dt className="eyebrow">{t("connLab")}</dt>

@@ -10,6 +10,17 @@
 {% endblock %}
 {% block status %}{% if done %}{{ alert("ok", message(done)) }}{% endif %}{% endblock %}
 {% block content %}
+{% set waiting = uploads|selectattr("status.value", "equalto", "pending")|list %}
+{% set drafts = recipes|selectattr("status.value", "equalto", "draft")|list %}
+{% if waiting or drafts %}
+<section class="card mb-lg border-warn-border" aria-labelledby="next-h">
+  <h2 id="next-h" class="section-title mb-sm flex items-center gap-xs">{{ icon("schedule", cls="text-warn") }}Next step</h2>
+  <ul class="flex flex-col divide-y divide-border">
+    {% for u in waiting %}<li class="flex flex-wrap items-center justify-between gap-sm py-sm"><span>Upload <span class="font-mono">{{ u.filename }}</span> is waiting for your review. Nothing reaches the bank until you approve it.</span><a class="btn btn-primary btn-sm" href="/subjects/{{ subject.code }}/uploads/{{ u.id }}">Review upload{{ icon("arrow_forward", cls="icon-directional") }}</a></li>{% endfor %}
+    {% for r in drafts %}<li class="flex flex-wrap items-center justify-between gap-sm py-sm"><span>Recipe <span dir="auto" class="font-semibold">{{ r.name }}</span> is a draft: check it and approve it so it can be used in an exam.</span><a class="btn btn-secondary btn-sm" href="/subjects/{{ subject.code }}/recipes/{{ r.id }}">Open recipe{{ icon("arrow_forward", cls="icon-directional") }}</a></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 <div class="grid gap-lg lg:grid-cols-12">
   <div class="flex flex-col gap-lg lg:col-span-8">
     <section class="card" aria-labelledby="bank-h">
@@ -42,19 +53,19 @@
     <section class="card" aria-labelledby="uploads-h">
       <div class="card-header"><h2 id="uploads-h" class="section-title flex items-center gap-xs">{{ icon("history", cls="text-primary-container") }}Recent uploads</h2></div>
       {% if uploads %}
-      <table class="table">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table">
         <thead><tr><th scope="col">File</th><th scope="col">Uploaded</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
         <tbody>
         {% for u in uploads %}
           <tr>
             <td dir="auto">{{ u.filename }}</td>
-            <td class="font-mono tnum">{{ u.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+            <td class="tnum">{{ u.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
             <td>{{ status_badge(u.status.value) }}</td>
             <td class="text-end"><a class="btn btn-link" href="/subjects/{{ subject.code }}/uploads/{{ u.id }}">{{ "Review" if u.status.value == "pending" else "Report" }}{{ icon("chevron_right", cls="icon-directional") }}</a></td>
           </tr>
         {% endfor %}
         </tbody>
-      </table>
+      </table></div>
       {% else %}<p class="text-body-md text-on-surface-variant">Nothing uploaded yet.</p>{% endif %}
     </section>
   </div>

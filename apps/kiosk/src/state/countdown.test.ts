@@ -9,10 +9,15 @@ describe("countdown", () => {
   });
 
   it("turns amber at 15 minutes and crimson at 5", () => {
-    expect(toneFor(15 * 60_000 + 1)).toBe("calm");
-    expect(toneFor(15 * 60_000)).toBe("amber");
-    expect(toneFor(5 * 60_000 + 1)).toBe("amber");
-    expect(toneFor(5 * 60_000)).toBe("crimson");
+    const hour = 60 * 60_000; // a long exam: DESIGN.md's 15 and 5 minutes
+    expect(toneFor(15 * 60_000 + 1, hour)).toBe("calm");
+    expect(toneFor(15 * 60_000, hour)).toBe("amber");
+    expect(toneFor(5 * 60_000 + 1, hour)).toBe("amber");
+    expect(toneFor(5 * 60_000, hour)).toBe("crimson");
+    const short = 15 * 60_000; // a 15-minute exam isn't amber from the start
+    expect(toneFor(short, short)).toBe("calm");
+    expect(toneFor(5 * 60_000, short)).toBe("amber");
+    expect(toneFor(150_000, short)).toBe("crimson");
   });
 
   it("counts down from the master's last word and re-anchors", () => {

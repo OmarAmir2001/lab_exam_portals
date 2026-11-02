@@ -6,8 +6,10 @@ The full spec is `notes/EXAM_SYSTEM_MVP_BRIEF.md` (local, gitignored). It is the
 of this semester's first real run, not a prototype: build everything to production quality.
 
 **UI:** every screen follows the design system in `notes/stitch_ui_design_interface/`
-(`DESIGN.md` + the kiosk mock). Tailwind 4 compiled at build time, fonts and icons bundled (no
-CDN, no inline scripts or styles), and only real data on screen: never decorative status claims.
+(`DESIGN.md` + the kiosk mock) for looks and `docs/UX_SPEC.md` for behaviour (next step first,
+designed states, risky actions folded, checks in its §9). Tailwind 4 compiled at build time,
+fonts and icons bundled (no CDN, no inline scripts or styles), and only real data on screen:
+never decorative status claims.
 
 - Build phase by phase (brief §8). Tests first for crypto, grading, timer and package verification.
 - Follow the `production-engineering` plugin skills: `production-python-backend` for `exam_core`,

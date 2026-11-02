@@ -16,8 +16,48 @@
 {% endif %}
 <div class="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
   <a class="btn btn-link" href="/admin/exams">{{ icon("arrow_back", cls="icon-directional") }}All exams</a>
-  <span class="font-mono">{{ exam.id }}</span>·<span class="badge badge-info">{{ subject.code }}</span>·<span>recipe {{ recipe.name }}</span>·<span>{{ exam.duration_seconds // 60 }} minutes per student</span>·<span class="font-mono tnum">{{ exam.valid_from|local }} → {{ exam.valid_until|local }} {{ timezone_name }}</span>
+  <span class="font-mono">{{ exam.id }}</span>·<span class="badge badge-info">{{ subject.code }}</span>·<span>recipe {{ recipe.name }}</span>·<span>{{ exam.duration_seconds // 60 }} minutes per student</span>·<span class="tnum">{{ exam.valid_from|local }} → {{ exam.valid_until|local }} {{ timezone_name }}</span>
 </div>
+{% set status = exam.status.value %}
+{% set no_roster = labs|selectattr("students", "equalto", 0)|list %}
+{% set not_enrolled = labs|rejectattr("enrolled")|list %}
+{% set steps = [("draft", "Labs and rosters"), ("built", "Packages built"), ("published", "Published"), ("results", "Results")] %}
+{% set reached = {"draft": 0, "built": 1, "published": 2, "cancelled": 2}[status] + (1 if results else 0) %}
+{% if status != "cancelled" and not impact.archived %}
+<section class="card mb-lg flex flex-col gap-md" aria-labelledby="next-h">
+  <ol class="grid grid-cols-2 gap-xs sm:grid-cols-4" aria-label="Exam stages">
+    {% for key, label in steps %}
+    <li class="flex items-center gap-xs rounded-sm border px-sm py-xs text-label-lg {{ 'border-ok-border bg-ok-bg text-ok-strong' if loop.index0 < reached else ('border-primary-container bg-primary-fixed text-on-primary-fixed font-semibold' if loop.index0 == reached else 'border-border text-on-surface-variant') }}" {% if loop.index0 == reached %}aria-current="step"{% endif %}>
+      {{ icon("check_circle" if loop.index0 < reached else "radio_button_checked" if loop.index0 == reached else "radio_button_unchecked") }}<span>{{ loop.index }}. {{ label }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="flex flex-wrap items-center justify-between gap-md">
+    <div class="flex flex-col gap-xs">
+      <h2 id="next-h" class="section-title">Next step</h2>
+      <p class="text-body-md">
+      {% if status == "draft" and no_roster %}Import the roster for {{ no_roster|map(attribute="lab_id")|join(", ") }} (below), then build the packages.
+      {% elif status == "draft" and not_enrolled %}Enroll the master of {{ not_enrolled|map(attribute="lab_id")|join(", ") }} on the <a class="text-secondary underline" href="/admin/labs">Labs</a> page, then build.
+      {% elif status == "draft" %}Every lab has its roster. Build the sealed packages: one per lab, each with its own question pool.
+      {% elif status == "built" %}Check the labs and rosters below, then publish: each lab master downloads its package on its next sync.
+      {% elif not results %}Published. Before each wave, give its proctor the wave code; students sign in with the passwords you handed out. Results arrive as each wave is sealed.
+      {% elif results|length < impact.waves %}Results are arriving: {{ results|length }} of {{ impact.waves }} waves so far. The rest arrive as each lab seals its waves.
+      {% else %}All {{ impact.waves }} waves have sent their results. Check the marks and the roster check, then archive the exam when you're done.{% endif %}
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-sm">
+      {% if status == "draft" %}
+      <form method="post" action="/admin/exams/{{ exam.id }}/build">{{ csrf() }}<button class="btn btn-primary" type="submit" {% if no_roster or not_enrolled %}disabled aria-describedby="next-h"{% endif %} data-busy-label="Building sealed packages… (a few seconds per wave)">{{ icon("lab_profile") }}Build packages</button></form>
+      {% elif status == "built" %}
+      <form method="post" action="/admin/exams/{{ exam.id }}/publish">{{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon("publish") }}Publish to the labs</button></form>
+      <form method="post" action="/admin/exams/{{ exam.id }}/build">{{ csrf() }}<button class="btn btn-secondary" type="submit" data-busy-label="Rebuilding…">{{ icon("lab_profile") }}Rebuild</button></form>
+      {% elif results %}
+      <a class="btn btn-primary" href="/results/{{ exam.id }}">{{ icon("rule") }}Open results</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
 
 {% if report %}
 <section class="card mb-lg" aria-labelledby="rep-h">
@@ -33,8 +73,8 @@
 <section class="card mb-lg border-2 border-primary-container" aria-labelledby="codes-h">
   <div class="card-header"><h2 id="codes-h" class="section-title flex items-center gap-xs">{{ icon("key", cls="text-primary-container") }}Wave codes</h2><span class="badge badge-warn">{{ icon("history") }}This view was logged</span></div>
   <p class="mb-sm text-body-sm">Give each proctor only their own lab's code, just before that wave. Do not send codes in advance.</p>
-  <table class="table"><thead><tr><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col">Code</th></tr></thead>
-    <tbody>{% for lab, wave, code in codes %}<tr><td class="font-mono">{{ lab }}</td><td class="num">{{ wave }}</td><td><code class="text-body-lg font-bold tracking-wider">{{ code }}</code></td></tr>{% endfor %}</tbody></table>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table"><thead><tr><th scope="col">Lab</th><th scope="col" class="num">Wave</th><th scope="col">Code</th></tr></thead>
+    <tbody>{% for lab, wave, code in codes %}<tr><td class="font-mono">{{ lab }}</td><td class="num">{{ wave }}</td><td><code class="text-body-lg font-bold tracking-wider">{{ code }}</code></td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endif %}
 
@@ -48,7 +88,7 @@
           <div class="flex items-center gap-sm"><span class="badge badge-info">{{ l.lab_id }}</span>
             <span class="text-body-sm"><span class="tnum">{{ l.students }}</span> students · <span class="tnum">{{ l.waves }}</span> wave(s)</span>
             {% if not l.enrolled %}<span class="badge badge-warn">{{ icon("warning") }}not enrolled</span>{% endif %}</div>
-          {% if l.package %}{{ status_badge(l.package.status.value) }}<span class="font-mono text-label-sm text-on-surface-variant">package {{ l.package.id[:8] }} · {{ (l.package.size / 1024)|round(1) }} KB</span>{% else %}<span class="badge badge-neutral">no package yet</span>{% endif %}
+          {% if l.package %}{{ status_badge(l.package.status.value) }}{% else %}<span class="badge badge-neutral">no package yet</span>{% endif %}
         </div>
         {% if exam.published_at is none and not impact.archived and exam.status.value != "cancelled" and labs|length > 1 %}
         <form method="post" action="/admin/exams/{{ exam.id }}/labs/{{ l.lab_id }}/remove" class="flex flex-wrap items-center gap-sm">
@@ -83,16 +123,9 @@
 
   <aside class="flex flex-col gap-md lg:col-span-4">
     <section class="card flex flex-col gap-sm" aria-labelledby="steps-h">
-      <h2 id="steps-h" class="section-title">Build and publish</h2>
-      {% if exam.status.value != "published" %}
-      <form method="post" action="/admin/exams/{{ exam.id }}/build">{{ csrf() }}<button class="btn btn-primary w-full" type="submit" data-busy-label="Building sealed packages… (a few seconds per wave)">{{ icon("lab_profile") }}{{ "Rebuild" if exam.status.value == "built" else "Build" }} packages</button></form>
-      {% endif %}
-      {% if exam.status.value == "built" %}
-      <form method="post" action="/admin/exams/{{ exam.id }}/publish">{{ csrf() }}<button class="btn btn-primary w-full" type="submit">{{ icon("publish") }}Publish to the labs</button></form>
-      {% endif %}
-      {% if exam.status.value == "published" %}{{ alert("ok", "Published: each lab master downloads its package on its next sync.") }}{% endif %}
-      <p class="help">Each lab gets its own sealed package and question pool. Wave codes are not in the packages.</p>
-      <form method="post" action="/admin/exams/{{ exam.id }}/wave-codes" class="border-t border-border pt-sm">{{ csrf() }}<button class="btn btn-secondary w-full" type="submit">{{ icon("key") }}Show wave codes (logged)</button></form>
+      <h2 id="steps-h" class="section-title flex items-center gap-xs">{{ icon("key") }}Wave codes</h2>
+      <p class="text-body-sm">Each lab and wave has its own code. Give a proctor only their lab's code, just before the wave.</p>
+      <form method="post" action="/admin/exams/{{ exam.id }}/wave-codes">{{ csrf() }}<button class="btn btn-secondary w-full" type="submit">{{ icon("key") }}Show wave codes (logged)</button></form>
     </section>
     <section class="card flex flex-col gap-sm" aria-labelledby="pw-h">
       <h2 id="pw-h" class="section-title flex items-center gap-xs">{{ icon("person") }}Student passwords</h2>
@@ -107,8 +140,8 @@
       <a class="btn btn-secondary btn-sm mt-sm" href="/results/{{ exam.id }}">{{ icon("rule") }}Marks, roster check and CSV</a>
     </section>
     {% if rerun_counts is not none and not impact.archived %}
-    <section class="card flex flex-col gap-sm" aria-labelledby="rerun-h">
-      <h2 id="rerun-h" class="section-title">Run again</h2>
+    <details class="card flex flex-col gap-sm" {% if open_rerun %}open{% endif %}>
+      <summary class="section-title cursor-pointer">Run again (make-up or re-sit)…</summary>
       <p class="text-body-sm text-on-surface-variant">A new exam with the same subject, recipe, duration and labs: a fresh draw of questions and new wave codes. This exam and its results are not changed.</p>
       <form method="post" action="/admin/exams/{{ exam.id }}/rerun" class="flex flex-col gap-sm">
         {{ csrf() }}
@@ -126,10 +159,10 @@
         <label class="check text-body-sm"><input type="checkbox" name="avoid_previous" value="yes" checked>Avoid the questions this exam used (needs a large enough bank)</label>
         <button class="btn btn-secondary w-full" type="submit">{{ icon("history") }}Create the re-run</button>
       </form>
-    </section>
+    </details>
     {% endif %}
-    <section class="card flex flex-col gap-sm" aria-labelledby="life-h">
-      <h2 id="life-h" class="section-title">Remove or archive</h2>
+    <details class="card flex flex-col gap-sm" {% if impact.archived %}open{% endif %}>
+      <summary class="section-title cursor-pointer">{{ "Archived: restore or remove…" if impact.archived else "Archive or remove…" }}</summary>
       <p class="text-body-sm text-on-surface-variant">{{ impact.labs }} lab{{ "s" if impact.labs != 1 }} · {{ impact.waves }} wave{{ "s" if impact.waves != 1 }} · {{ impact.students }} student{{ "s" if impact.students != 1 }} · {{ impact.packages }} package{{ "s" if impact.packages != 1 }} · {{ impact.results }} results file{{ "s" if impact.results != 1 }}</p>
       {% if impact.archived %}
         {{ alert("info", "Archived: hidden from the lists and read-only. Marks, CSV and disputes still work.", "history") }}
@@ -139,7 +172,7 @@
           {% if kept_until is none %}
           <p class="text-body-sm text-on-surface-variant">Results are kept forever: no retention period is set (<a class="btn-link" href="/admin/settings">Settings</a>).</p>
           {% elif now_utc < kept_until %}
-          <p class="text-body-sm text-on-surface-variant">Results are kept until <span class="font-mono">{{ kept_until|local("%Y-%m-%d") }}</span> ({{ retention.days }} days after the exam ended).</p>
+          <p class="text-body-sm text-on-surface-variant">Results are kept until <span class="tnum">{{ kept_until|local("%Y-%m-%d") }}</span> ({{ retention.days }} days after the exam ended).</p>
           {% else %}
           <form method="post" action="/admin/exams/{{ exam.id }}/purge" class="flex flex-col gap-xs">
             {{ csrf() }}
@@ -177,7 +210,7 @@
         </form>
         {% endif %}
       {% endif %}
-    </section>
+    </details>
   </aside>
 </div>
 {% endblock %}

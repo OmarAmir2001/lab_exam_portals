@@ -22,6 +22,15 @@
   :lang(ar) {
     line-height: 1.8;
   }
+  /* grid columns may shrink below their content's width, so wide tables scroll inside their box
+     instead of widening the page on a phone */
+  :where(.grid) > * {
+    min-width: 0;
+  }
+  /* screen-reader-only text is absolutely positioned: keep it inside its scroll box */
+  :where(.table-scroll, .overflow-x-auto) {
+    position: relative;
+  }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-accent;
   }
@@ -81,7 +90,11 @@
 
   /* ---- panels ---- */
   .card {
-    @apply rounded-lg border border-border bg-surface-lowest p-md shadow-panel;
+    /* min-w-0: a wide table inside scrolls in its own box instead of widening the page */
+    @apply min-w-0 rounded-lg border border-border bg-surface-lowest p-md shadow-panel;
+  }
+  .table-scroll {
+    @apply overflow-x-auto;
   }
   .card-header {
     @apply -mx-md -mt-md mb-md flex flex-wrap items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm;
@@ -101,7 +114,7 @@
 
   /* ---- badges (rectangular) and live-status pills (round, with a dot) ---- */
   .badge {
-    @apply inline-flex items-center gap-xs rounded-sm px-xs py-0.5 font-mono text-label-sm whitespace-nowrap;
+    @apply inline-flex items-center gap-xs rounded-sm px-xs py-0.5 font-label text-label-sm whitespace-nowrap;
   }
   .badge-neutral {
     @apply bg-surface-high text-on-surface-variant;
@@ -119,7 +132,7 @@
     @apply border border-danger-border bg-danger-bg text-danger;
   }
   .pill {
-    @apply inline-flex items-center gap-xs rounded-full border px-md py-xs font-mono text-label-sm font-medium whitespace-nowrap;
+    @apply inline-flex items-center gap-xs rounded-full border px-md py-xs font-label text-label-md font-medium whitespace-nowrap;
   }
   .pill::before {
     @apply size-2 shrink-0 rounded-full bg-current content-[''];
@@ -162,7 +175,11 @@
     @apply font-label text-label-lg text-on-surface;
   }
   .help {
-    @apply text-body-sm text-ink-subtle;
+    @apply text-body-sm text-on-surface-variant;
+  }
+  /* a link inside a sentence must not rely on colour alone (WCAG 1.4.1) */
+  :where(p, .help, dd, .alert) a:not(.btn) {
+    @apply underline underline-offset-2;
   }
   .input {
     @apply h-10 w-full rounded-sm border border-border-strong bg-surface-lowest px-sm text-body-md text-ink placeholder:text-ink-subtle;
@@ -323,10 +340,11 @@
     @apply sticky top-0 z-40 border-b border-border bg-surface-lowest/95 shadow-bar backdrop-blur;
   }
   .nav-link {
-    @apply rounded-sm px-md py-xs font-label text-label-md text-on-surface-variant hover:bg-surface-high hover:text-on-surface;
+    @apply rounded-sm px-md py-xs font-label text-label-lg font-medium text-on-surface-variant hover:bg-surface-high hover:text-on-surface;
   }
+  /* the current section: colour and an underline, same size, so the bar never moves */
   .nav-link[aria-current="page"] {
-    @apply bg-primary-container font-headline text-headline-sm text-on-primary hover:bg-primary-container hover:text-on-primary;
+    @apply bg-primary-fixed font-semibold text-on-primary-fixed underline decoration-2 underline-offset-[6px] hover:bg-primary-fixed hover:text-on-primary-fixed;
   }
   .skip-link {
     @apply absolute -top-12 start-sm z-50 rounded-sm bg-surface-lowest px-md py-sm focus:top-sm;

@@ -336,6 +336,17 @@
             "title": "Pc Address",
             "type": "string"
           },
+          "question_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Count"
+          },
           "remaining_ms": {
             "anyOf": [
               {

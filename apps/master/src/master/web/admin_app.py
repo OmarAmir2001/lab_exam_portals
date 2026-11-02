@@ -26,11 +26,11 @@ from master.models.repositories import EventRepo, OutboxRepo, PackageRepo
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
 from master.web.common import SecurityHeaders, get_runtime
-from master.web.messages import MESSAGES, message
+from master.web.messages import MESSAGES, event_text, message
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals.update(message=message)
+templates.env.globals.update(message=message, event_text=event_text)
 UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 router = APIRouter(tags=["Proctor"])
@@ -66,7 +66,10 @@ async def require_csrf(request: Request) -> None:
 
 
 def _back(
-    done: Signal | None = None, error: SignalError | None = None, wave: str | None = None
+    done: Signal | None = None,
+    error: SignalError | None = None,
+    wave: str | None = None,
+    path: str = "/",
 ) -> Response:
     params = {"w": wave} if wave else {}
     if error is not None:
@@ -74,7 +77,7 @@ def _back(
     elif done is not None:
         params["done"] = done.value
     query = urlencode(params)
-    return RedirectResponse(f"/?{query}" if query else "/", status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(f"{path}?{query}" if query else path, status.HTTP_303_SEE_OTHER)
 
 
 async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
@@ -83,12 +86,14 @@ async def _context(request: Request, runtime: Runtime) -> dict[str, Any]:
         outbox = await OutboxRepo(session).all()
         events = await EventRepo(session).latest(25)
         rejections = await PackageRepo(session).rejections(5)
+    exams = await exam.overview()
     return {
         "runtime": runtime,
         "csrf_token": request.app.state.csrf_token,
-        "exams": await exam.overview(),
+        "exams": exams,
         "outbox": outbox,
         "events": events,
+        "names": {r.student_id: r.name for e in exams for w in e["waves"] for r in w["roster"]},
         "rejections": rejections,
         "now": runtime.clock.now(),
         "seats": sorted(runtime.lab.seats),
@@ -276,6 +281,30 @@ async def dashboard(
     )
 
 
+@router.get("/schedule")
+async def schedule(
+    request: Request, done: str | None = None, runtime: Runtime = Depends(get_runtime)
+) -> Response:
+    """Every wave on this master, by day."""
+    ctx = await _context(request, runtime)
+    days = wave_days(ctx["exams"], runtime.settings.zone, runtime.clock.now())
+    return templates.TemplateResponse(
+        request, "schedule.html", {**ctx, "days": days, "done": done, "error": None}
+    )
+
+
+@router.get("/system")
+async def system(
+    request: Request,
+    done: str | None = None,
+    error: str | None = None,
+    runtime: Runtime = Depends(get_runtime),
+) -> Response:
+    """The link to the distributor, results waiting for a receipt, backups."""
+    ctx = await _context(request, runtime)
+    return templates.TemplateResponse(request, "system.html", {**ctx, "done": done, "error": error})
+
+
 @router.get("/live/{package_id}/{wave}")
 async def live(
     request: Request, package_id: str, wave: int, runtime: Runtime = Depends(get_runtime)
@@ -372,7 +401,7 @@ async def sync_now(request: Request, runtime: Runtime = Depends(get_runtime)) ->
     trigger = getattr(request.app.state, "sync_now", None)
     if trigger is not None:
         trigger.set()
-    return _back(Signal.OK)
+    return _back(Signal.OK, path="/system")
 
 
 @router.post("/backup", dependencies=[Depends(require_csrf)])
@@ -381,7 +410,7 @@ async def backup(runtime: Runtime = Depends(get_runtime)) -> Response:
     path = await backup_database(runtime.db.path, runtime.settings.backup_dir, now)
     async with runtime.db.writer() as session, session.begin():
         await EventRepo(session).record(now, EventKind.BACKUP, file=path.name)
-    return _back(Signal.OK)
+    return _back(Signal.OK, path="/system")
 
 
 def create_admin_app(runtime: Runtime) -> FastAPI:

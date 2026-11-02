@@ -2,7 +2,7 @@
 {% from "_ui.html" import icon %}
 {% set sync = runtime.sync %}
 <header class="app-header">
-  <div class="mx-auto flex h-16 max-w-[1720px] items-center justify-between gap-md px-gutter">
+  <div class="mx-auto flex min-h-16 max-w-[1720px] flex-wrap items-center justify-between gap-x-md gap-y-xs px-gutter py-xs">
     <div class="flex items-center gap-md">
       <span class="flex size-9 items-center justify-center rounded-md bg-primary-container text-on-primary">{{ icon("shield", cls="size-5") }}</span>
       <span class="flex flex-col leading-tight">
@@ -10,12 +10,14 @@
         <span class="flex items-center gap-xs font-mono text-label-sm text-on-surface-variant"><span class="size-2 rounded-full bg-secondary"></span>Lab master · {{ runtime.lab.lab_id }} · {{ seats|length }} seats</span>
       </span>
     </div>
-    <nav aria-label="Proctor pages" class="hidden items-center gap-xs md:flex">
-      <a class="nav-link" href="/" {% if page == "exam" %}aria-current="page"{% endif %}>Proctor lab monitor</a>
+    <nav aria-label="Proctor pages" class="flex flex-wrap items-center gap-xs">
+      <a class="nav-link" href="/" {% if page == "exam" %}aria-current="page"{% endif %}>Wave</a>
+      <a class="nav-link" href="/schedule" {% if page == "schedule" %}aria-current="page"{% endif %}>Schedule</a>
       <a class="nav-link inline-flex items-center gap-xs" href="/pcs" {% if page == "pcs" %}aria-current="page"{% endif %}>Lab PCs{% if pending_pcs %}<span class="badge badge-warn">{{ pending_pcs }} waiting</span>{% endif %}</a>
+      <a class="nav-link" href="/system" {% if page == "system" %}aria-current="page"{% endif %}>Link &amp; backup</a>
     </nav>
     <div class="flex items-center gap-sm">
-      <span class="hidden items-center gap-xs rounded-sm bg-surface-low px-md py-xs font-mono text-label-sm text-on-surface-variant lg:flex">{{ icon("schedule", cls="text-secondary") }}Master clock <time class="tnum text-on-surface">{{ now|local("%H:%M:%S") }}</time> {{ now|local("%a %d %b") }}</span>
+      <span class="hidden items-center gap-xs rounded-sm bg-surface-low px-md py-xs text-label-sm text-on-surface-variant lg:flex tnum">{{ icon("schedule", cls="text-secondary") }}Master clock <time class="tnum text-on-surface">{{ now|local("%H:%M:%S") }}</time> {{ now|local("%a %d %b") }}</span>
       {% if not runtime.settings.sync_enabled %}<span class="pill pill-neutral">No link configured</span>
       {% elif sync.paused_reason %}<span class="pill pill-warn">Sync paused: wave running</span>
       {% elif sync.last_error %}<span class="pill pill-danger">Sync failing</span>

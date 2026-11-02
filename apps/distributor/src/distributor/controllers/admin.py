@@ -8,7 +8,7 @@ read models for its pages. Every change is audited with the acting coordinator's
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from distributor.controllers.exams import ExamController
 from distributor.controllers.lifecycle import ExamLifecycle
 from distributor.controllers.retention import RetentionController, kept_until
-from distributor.enums import AuditAction, UserRole
+from distributor.enums import AuditAction, ExamStatus, UserRole
 from distributor.models import tables as t
 from distributor.models.repositories import (
     AuditRepo,
@@ -44,6 +44,26 @@ class AdminError(ValueError):
 
 
 @dataclass(frozen=True)
+class Attention:
+    """Something the coordinator should act on, with where to do it."""
+
+    text: str
+    href: str
+    action: str
+    severity: str = "warn"  # warn | danger | info
+
+
+@dataclass
+class Upcoming:
+    exam: t.Exam
+    subject: str
+    starts: datetime  # first planned wave, else the start of the exam window
+    timed: bool
+    labs: list[str]
+    running: bool
+
+
+@dataclass
 class Overview:
     users: dict[str, int]
     subjects: int
@@ -52,6 +72,94 @@ class Overview:
     exams: dict[str, int]
     results: list[t.ResultsFile]
     audit: list[t.AuditEntry]
+    attention: list[Attention]
+    upcoming: list[Upcoming]
+
+
+UPCOMING_DAYS = 7
+
+
+def _attention(
+    active: list[tuple[t.Exam, str, str]],
+    facts: dict[str, tuple[int, int, datetime | None, list[str]]],
+    labs: list[tuple[t.Lab, t.LabEnrollment | None]],
+    now: datetime,
+) -> list[Attention]:
+    """What the coordinator should do next, most urgent first."""
+    items: list[Attention] = []
+    for exam, _subject, _recipe in active:
+        waves, received, _first, _labs = facts.get(exam.id, (0, 0, None, []))
+        href = f"/admin/exams/{exam.id}"
+        if exam.status is ExamStatus.PUBLISHED and exam.valid_until < now and received < waves:
+            items.append(
+                Attention(
+                    f"{exam.title}: {waves - received} of {waves} waves have sent no results, "
+                    "and the exam window has ended.",
+                    href,
+                    "Check results",
+                    "danger",
+                )
+            )
+        elif exam.status is ExamStatus.BUILT:
+            items.append(
+                Attention(
+                    f"{exam.title} is built but not published: the labs can't download it yet.",
+                    href,
+                    "Review and publish",
+                )
+            )
+        elif exam.status is ExamStatus.DRAFT and exam.valid_until > now:
+            items.append(
+                Attention(
+                    f"{exam.title} is a draft: import rosters and build its packages.",
+                    href,
+                    "Open exam",
+                    "info",
+                )
+            )
+    for lab, enrollment in labs:
+        if lab.removed_at is not None:
+            continue
+        if enrollment is None:
+            items.append(
+                Attention(
+                    f"Lab {lab.id}'s master isn't enrolled: it can't download exams.",
+                    "/admin/labs",
+                    "Enroll it",
+                )
+            )
+        elif lab.pcs_reported_at is None:
+            items.append(
+                Attention(
+                    f"Lab {lab.id} hasn't reported its working PCs yet: waves are planned on "
+                    f"its {lab.seat_count} planned seats.",
+                    "/admin/labs",
+                    "See labs",
+                    "info",
+                )
+            )
+    order = {"danger": 0, "warn": 1, "info": 2}
+    return sorted(items, key=lambda i: order[i.severity])
+
+
+def _upcoming(
+    active: list[tuple[t.Exam, str, str]],
+    facts: dict[str, tuple[int, int, datetime | None, list[str]]],
+    now: datetime,
+) -> list[Upcoming]:
+    """Exams running now or starting in the next UPCOMING_DAYS days, soonest first."""
+    horizon = now + timedelta(days=UPCOMING_DAYS)
+    out = []
+    for exam, subject, _recipe in active:
+        if exam.status not in (ExamStatus.BUILT, ExamStatus.PUBLISHED):
+            continue
+        _waves, _received, first, labs = facts.get(exam.id, (0, 0, None, []))
+        starts = first or exam.valid_from
+        if exam.valid_until < now or starts > horizon:
+            continue
+        running = exam.valid_from <= now <= exam.valid_until
+        out.append(Upcoming(exam, subject, starts, first is not None, labs, running))
+    return sorted(out, key=lambda u: u.starts)
 
 
 def parse_chapters(text: str) -> list[int]:
@@ -85,7 +193,10 @@ class AdminController:
         exams = await ExamRepo(self.session).count_by_status()
         results = await ResultsRepo(self.session).latest(10)
         audit = await AuditRepo(self.session).latest(12)
+        active = await ExamRepo(self.session).list_with_subjects()
+        facts = await ExamRepo(self.session).schedule_facts([e.id for e, _, _ in active])
         await end_read(self.session)
+        now = datetime.now(UTC)
         return Overview(
             users=users,
             subjects=len(subjects),
@@ -94,6 +205,8 @@ class AdminController:
             exams=exams,
             results=results,
             audit=audit,
+            attention=_attention(active, facts, labs, now),
+            upcoming=_upcoming(active, facts, now),
         )
 
     # ---- people -----------------------------------------------------------------------------

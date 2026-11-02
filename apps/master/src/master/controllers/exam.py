@@ -556,6 +556,7 @@ class ExamService:
             "exam_title": meta.exam_title,
             "subject": meta.subject,
             "duration_seconds": meta.duration_seconds,
+            "question_count": sum(rule.count for rule in meta.recipe.rules),
             "wave": row.wave,
             "wave_open": wave.state is WaveState.OPEN,
             "remaining_ms": remaining,

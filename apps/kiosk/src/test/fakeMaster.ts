@@ -89,6 +89,7 @@ export class FakeMaster {
       exam_title: "CS101 Midterm",
       subject: "CS101",
       duration_seconds: 3600,
+      question_count: 3,
       wave: 1,
       remaining_ms: this.state === "started" ? this.remainingMs : null,
     };

@@ -595,6 +595,7 @@ async def rerun_exam(
             "exams",
             _exam_ctx(c, exam_id),
             error=_error_text(exc),
+            extra={"open_rerun": True},
         )
     return _done(f"/admin/exams/{new_id.strip()}", "rerun_created")
 

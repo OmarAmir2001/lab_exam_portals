@@ -4,13 +4,13 @@
 {% block heading %}Audit log{% endblock %}
 {% block content %}
 <section class="card">
-  <table class="table">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table class="table">
     <thead><tr><th scope="col">When ({{ timezone_name }})</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Details</th></tr></thead>
     <tbody>{% for e in entries %}
-      <tr><td class="font-mono whitespace-nowrap tnum">{{ e.at|local("%Y-%m-%d %H:%M:%S") }}</td><td class="font-mono">{{ e.actor }}</td><td>{{ e.action.value.replace("_", " ") }}</td>
+      <tr><td class="whitespace-nowrap tnum">{{ e.at|local("%Y-%m-%d %H:%M:%S") }}</td><td class="font-mono">{{ e.actor }}</td><td>{{ e.action.value.replace("_", " ") }}</td>
         <td class="font-mono text-label-sm text-on-surface-variant">{% for k, v in e.details.items() %}{{ k }}={{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
     {% endfor %}</tbody>
-  </table>
+  </table></div>
   {% if next_before %}<div class="mt-md flex justify-center"><a class="btn btn-secondary" href="?before={{ next_before }}">Older{{ icon("arrow_forward", cls="icon-directional") }}</a></div>{% endif %}
 </section>
 {% endblock %}

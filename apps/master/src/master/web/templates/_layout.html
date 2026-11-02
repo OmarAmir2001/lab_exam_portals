@@ -1,0 +1,32 @@
+{# Every proctor page: head, header, status messages, footer. Pages fill title, band, content. #}
+{% from "_ui.html" import icon, alert %}
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}{% endblock %} · {{ runtime.lab.lab_id }} · Momtahan</title>
+  <link rel="stylesheet" href="/static/build/momtahan.css">
+  {# htmx would inject its own indicator <style>, which the CSP blocks; ours is in components.css #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body class="flex min-h-dvh flex-col">
+<a class="skip-link" href="#main">Skip to content</a>
+{% include "partials/header.html" %}
+{% block band %}{% endblock %}
+<main id="main" class="mx-auto flex w-full max-w-[1720px] flex-1 flex-col gap-lg px-gutter py-md">
+  <p id="status" role="status" aria-live="polite" class="empty:hidden">{% if done %}{{ alert("ok", message(done)) }}{% endif %}</p>
+  {% if error %}{{ alert("danger", message(error) ~ ((" " ~ detail) if detail else "")) }}{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="border-t border-border bg-surface-low">
+  <div class="mx-auto flex max-w-[1720px] flex-col items-center justify-between gap-xs px-gutter py-sm font-label text-label-sm text-on-surface-variant md:flex-row">
+    <span>Momtahan · Lab master {{ runtime.lab.lab_id }}</span>
+    <span>Answers are saved on this master · the exam never depends on the outside link</span>
+  </div>
+</footer>
+</body>
+</html>

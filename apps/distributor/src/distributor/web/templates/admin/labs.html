@@ -21,7 +21,7 @@
           {% if lab.pcs_reported_at %}
           <div><dt class="eyebrow">Working PCs</dt><dd class="font-headline text-headline-sm tnum {{ 'text-warn' if lab.working_pcs < lab.seat_count else 'text-ok' }}">{{ lab.working_pcs }}</dd></div>
           <div><dt class="eyebrow">Out of service / waiting</dt><dd class="font-headline text-headline-sm tnum">{{ lab.out_of_service_pcs }} / {{ lab.pending_pcs }}</dd></div>
-          <div><dt class="eyebrow">Reported by its master</dt><dd class="font-mono">{{ lab.pcs_reported_at|local }}</dd></div>
+          <div><dt class="eyebrow">Reported by its master</dt><dd class="tnum">{{ lab.pcs_reported_at|local }}</dd></div>
           {% else %}
           <div class="col-span-1 md:col-span-3"><dt class="eyebrow">Working PCs</dt><dd class="text-on-surface-variant">Not reported yet: the master reports them on its next sync, once its PCs are approved on its Lab PCs page.</dd></div>
           {% endif %}

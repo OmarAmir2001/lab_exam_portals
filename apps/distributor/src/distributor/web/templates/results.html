@@ -16,7 +16,7 @@
       <tr>
         <td><a class="font-semibold text-secondary hover:underline" href="/results/{{ exam.id }}" dir="auto">{{ exam.title }}</a><div class="font-mono text-label-sm text-on-surface-variant">{{ exam.id }}</div></td>
         <td><span class="badge badge-info">{{ subject }}</span></td>
-        <td class="font-mono text-label-md">{{ exam.valid_from|local }} → {{ exam.valid_until|local }}</td>
+        <td class="text-label-md tnum">{{ exam.valid_from|local }} → {{ exam.valid_until|local }}</td>
         <td>{{ status_badge(exam.status.value) }}</td>
         <td class="num">
           {% if expected == 0 %}<span class="text-on-surface-variant">No roster</span>

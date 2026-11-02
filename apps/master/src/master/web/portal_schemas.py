@@ -24,6 +24,7 @@ class PortalStatus(_Model):
     exam_title: str | None = None
     subject: str | None = None
     duration_seconds: int | None = None
+    question_count: int | None = None  # how many questions each student's paper has
     wave: int | None = None
     wave_open: bool = False
     remaining_ms: int | None = None
