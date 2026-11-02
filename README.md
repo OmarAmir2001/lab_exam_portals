@@ -270,6 +270,7 @@ changelog.
 
 | Guide | For |
 |---|---|
+| [docs/architecture/SDD.md](docs/architecture/SDD.md) | the Software Design Document: context, views, perspectives, decisions (draw.io diagrams) |
 | [docs/design/](docs/design/) | the design system and the kiosk mock |
 | [docs/UX_SPEC.md](docs/UX_SPEC.md) | how every screen behaves, and its checklist |
 | [docs/SECURITY.md](docs/SECURITY.md) | who can do what, sign-in, tokens |
