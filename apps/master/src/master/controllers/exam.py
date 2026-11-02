@@ -624,6 +624,11 @@ class ExamService:
         row.state = SessionState.LOCKED_BY_TIMEOUT
         row.ended_at = row.deadline
 
+    async def wave_running(self) -> bool:
+        """A wave is open or closing (sync pauses; automatic backups run)."""
+        async with self.rt.db.reader() as session:
+            return bool(await WaveRepo(session).running())
+
     async def sweep_timeouts(self) -> int:
         """Lock every session past its deadline + grace, even if its PC is frozen or off."""
         now = self._now()

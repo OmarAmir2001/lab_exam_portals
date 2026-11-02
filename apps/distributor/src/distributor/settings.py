@@ -50,6 +50,10 @@ class Settings(DatabaseSettings):
     # How often distributor-web checks for results due for removal. It only removes anything if
     # the coordinator switched automatic removal on (Admin console -> Settings); off by default.
     RETENTION_CHECK_MINUTES: int = Field(60, ge=5, le=1440)
+    # `distributor-admin backup` (nightly): where dumps go and how long they are kept. Keep them
+    # no longer than the results retention period; put the folder on an encrypted disk.
+    BACKUP_DIR: Path | None = None
+    BACKUP_KEEP_DAYS: int = Field(30, ge=1, le=3650)
     LOGIN_FAILURE_WINDOW_MINUTES: int = Field(15, gt=0)
     ARGON2_TIME_COST: int = Field(3, ge=1)
     ARGON2_MEMORY_COST_KIB: int = Field(65536, ge=8192)

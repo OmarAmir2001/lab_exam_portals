@@ -62,9 +62,22 @@ move is logged. A student missing from the roster? **Add them at the desk** (log
 
 ## Backup
 
-The admin page has **Back up the database now**. It uses SQLite's online backup API and writes
-`DATA_DIR/backups/master-YYYYmmdd-HHMMSS.db` (mode 0600). To restore: stop `lab-master`, copy the
-backup to `DATA_DIR/master.db`, delete any `master.db-wal` and `master.db-shm`, and start again.
+During a wave the master holds the only copy of the answers, so it backs itself up:
+
+- **Automatically while a wave is open or closing:** every `MASTER_BACKUP_EVERY_MINUTES` (default
+  5; 0 turns it off), plus one copy when the wave ends. Files `master-auto-YYYYmmdd-HHMMSS.db`; the
+  newest `MASTER_BACKUP_KEEP` (default 48) are kept.
+- **By hand:** **Back up the database now** on the proctor screen (`master-YYYYmmdd-HHMMSS.db`,
+  never pruned).
+
+Both use SQLite's online backup API (safe while the master runs), mode 0600, in
+`MASTER_BACKUP_DIR` (default `DATA_DIR/backups`). **Point it at a second disk** (or a USB drive kept
+in the lab) so a failed disk doesn't take the copies with it.
+
+**Restore** (e.g. the master PC died; use the spare): stop `lab-master`, copy the newest backup to
+`DATA_DIR/master.db`, delete any `master.db-wal` and `master.db-shm`, and start again. Students
+who were writing continue (their remaining time is kept); new starts need the wave code again;
+answers saved after that backup and still held by the kiosks are re-sent by the kiosks.
 
 ## Test
 

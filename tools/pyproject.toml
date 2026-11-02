@@ -1,12 +1,14 @@
 [project]
 name = "exam-tools"
 version = "0.1.0"
-description = "Operator tools for the Lab Exam System: key generation, lab enrollment, private CA, sample data"
+description = "Operator tools for the Lab Exam System: key generation, lab enrollment, private CA, sample data, simulated students"
 requires-python = ">=3.13"
 dependencies = [
     "exam-core",
     "cryptography>=50.0.2",
     "pydantic-settings>=2.16.1",
+    "httpx>=0.28.1",
+    "pyyaml>=6.0.3",
 ]
 
 [project.scripts]

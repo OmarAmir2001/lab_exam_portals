@@ -1,24 +1,28 @@
-# Lab Exam System
+# Momtahan (ممتحن): lab exam system
 
 Secure midterm exams in offline computer labs. A central **distributor** prepares sealed exam
-packages and grades results; a **lab master** in each lab runs the exam in waves for the
-**student portal** PCs and uploads sealed results. The master always calls out, so nothing can
-connect into a lab.
+packages, receives sealed results and marks them; a **lab master** in each lab runs the exam in
+waves for the student PCs (the **kiosk**) and uploads sealed results. The master always calls
+out, so nothing can connect into a lab.
 
 ## Layout
 
 ```
-packages/exam_core/   shared models, grading, crypto, package/results formats, timer, draw (no web/DB code)
-apps/distributor/     central server: doctors' pages, banks, recipes, packages, sync API (PostgreSQL)
-apps/master/          lab master: sync worker, waves, check-in, timer, autosave, results, proctor UI (SQLite)
-tools/                exam-tools CLI: keys, private CA, sample data
-docker/               throwaway PostgreSQL for tests
-tests/                pytest suite (unit, distributor on real PostgreSQL, master, integration)
-scripts/check.sh      CI-style gate (lockfile, format, lint, tests)
+packages/exam_core/   shared models, grading, marking, crypto, package/results formats, timer, draw (no web/DB code)
+apps/distributor/     central server: doctors' pages, admin console, banks, recipes, packages, results, sync API (PostgreSQL)
+apps/master/          lab master: sync worker, waves, check-in, timer, autosave, results, proctor screen (SQLite)
+apps/kiosk/           student exam screen (React + TypeScript + Vite), built into the master
+ui/                   design system: Tailwind tokens, fonts, icons for every screen
+tools/                exam-tools CLI: keys, private CA, sample data, simulated students
+lockdown/windows/     PowerShell scripts for Windows lab PCs (kiosk account, exam mode, wipe)
+docs/                 LOCKDOWN.md (lab and PC lockdown), BREAK_IT.md (attempts and results)
+scripts/              check.sh (the gate), demo_up.py (whole local demo in one command)
+docker/               PostgreSQL for tests and the demo
+tests/                pytest suite (unit, distributor on real PostgreSQL, master, integration, simulation)
 ```
 
-Each app has its own README (run, test, deploy offline). The student portal UI
-(`apps/portal`) comes in Phase 4; its API already exists on the master.
+Each app has its own README (run, test, deploy offline, back up and restore). Running a lab:
+[docs/LOCKDOWN.md](docs/LOCKDOWN.md).
 
 ## Develop
 
@@ -26,7 +30,9 @@ Requires [uv](https://docs.astral.sh/uv/) and Python 3.13.
 
 ```bash
 uv sync
+npm ci && npm run build        # front end (Node.js 22+)
 scripts/check.sh
+uv run python scripts/demo_up.py   # the whole demo locally; Ctrl+C stops it
 ```
 
 ## Operator tools (`uv run exam-tools ...`)
@@ -95,3 +101,18 @@ questions as a filled upload template. Never commit either.
 
 To add a question type, write one module like `questions/true_false.py` and register it in
 `questions/registry.py`. Import-time checks fail if a step is missed.
+
+## Simulated students (`exam-tools simulate-students`)
+
+Many student PCs writing at once against a real master, each from its own address in `lab.yaml`
+(open the wave and check students in first). Each behaves like the kiosk, including replayed and
+duplicate writes; some can walk away without submitting (`--abandon N`). Prints a per-seat table
+and fails if any PC hit a problem.
+
+```bash
+exam-tools simulate-students --portal https://10.23.5.1:8443 --lab-config /etc/exam-master/lab.yaml \
+    --ca /etc/exam-master/tls/ca.crt --abandon 4
+```
+
+The acceptance run (48 seats x 3 waves, crash, clock jumps, link outage, every mark checked) is
+`tests/integration/test_simulation.py`.
