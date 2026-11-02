@@ -71,6 +71,8 @@ export class FakeMaster {
   /** Student ID -> exam password the fake accepts (made up here). */
   passwords: Record<string, string> = { "20240189": "ABCD-EFGH" };
   signInRefusal: string | null = null;
+  /** This browser no longer holds the exam: status says so and exam calls are refused. */
+  signInAgain = false;
 
   status(): PortalStatus {
     const base: PortalStatus = {
@@ -121,6 +123,14 @@ export class FakeMaster {
 
     if (this.wrongSeat) return refuse("wrong_seat", 403);
     if (this.pcState) return refuse(this.pcState, 403);
+    if (this.signInAgain && url.endsWith("/sign-in") && method === "POST") {
+      this.signInAgain = false;
+      return json(this.status());
+    }
+    if (this.signInAgain && url.endsWith("/status")) {
+      return json({ ...this.status(), state: "sign_in_again", student_id: undefined });
+    }
+    if (this.signInAgain) return refuse("sign_in_again", 401);
     if (url.endsWith("/status")) return json(this.status());
     if (url.endsWith("/sign-in") && method === "POST") {
       if (this.signInRefusal) return refuse(this.signInRefusal, 409);

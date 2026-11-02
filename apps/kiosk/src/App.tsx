@@ -210,6 +210,13 @@ function Waiting({
         </StateScreen>
       );
     }
+    case "sign_in_again":
+      return (
+        <StateScreen icon="lock" tone="warn" title={t("signInAgainTitle")} status={status}>
+          <p>{t("signInAgainBody")}</p>
+          <SignInForm onSignedIn={onSignedIn} />
+        </StateScreen>
+      );
     case "submitted":
       return (
         <StateScreen icon="task_alt" tone="ok" title={t("submittedTitle")} status={status}>

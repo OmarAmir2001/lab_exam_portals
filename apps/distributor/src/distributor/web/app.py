@@ -28,6 +28,7 @@ from distributor.web import (
     routes_results,
     routes_subjects,
 )
+from distributor.web.cookies import set_sign_in
 from distributor.web.deps import LoginRequired, PasswordConfirmRequired
 from distributor.web.messages import message
 from distributor.web.templating import STATIC_DIR, templates
@@ -61,10 +62,12 @@ async def _retention_loop(app: FastAPI, settings: Settings) -> None:
 
 
 class GuardMiddleware(BaseHTTPMiddleware):
-    """Network allowlist, same-origin check on writes, security headers, request IDs."""
+    """Network allowlist, same-origin check on writes, security headers, request IDs, and the
+    renewed sign-in cookies when a request renewed them."""
 
     def __init__(self, app: FastAPI, settings: Settings) -> None:
         super().__init__(app)
+        self.settings = settings
         self.networks = settings.WEB_ALLOWED_NETWORKS
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -80,6 +83,9 @@ class GuardMiddleware(BaseHTTPMiddleware):
             )
         else:
             response = await call_next(request)
+            renewed = getattr(request.state, "renewed_tokens", None)
+            if renewed is not None:
+                set_sign_in(response, self.settings, renewed)
         response.headers["X-Request-ID"] = request_id
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"

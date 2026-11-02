@@ -2,6 +2,7 @@
 
 import os
 import re
+import secrets
 import socket
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -49,6 +50,7 @@ def settings(migrated_url: str, tmp_path: Path) -> Settings:
     return Settings(
         DATABASE_URL=migrated_url,
         SESSION_COOKIE_SECURE=False,
+        JWT_SECRET=secrets.token_urlsafe(48),  # made up per test run
         ARGON2_TIME_COST=1,
         ARGON2_MEMORY_COST_KIB=8192,
         WAVE_KDF_OPSLIMIT=interactive.opslimit,

@@ -6,7 +6,9 @@ from typing import Any, Literal
 from exam_core.questions import PublicQuestion, StudentAnswer
 from pydantic import BaseModel, ConfigDict, Field
 
-PortalState = Literal["idle", "checked_in", "started", "submitted", "locked_by_timeout"]
+PortalState = Literal[
+    "idle", "checked_in", "started", "submitted", "locked_by_timeout", "sign_in_again"
+]
 
 
 class _Model(BaseModel):

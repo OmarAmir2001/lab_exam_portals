@@ -41,6 +41,13 @@ Result key: **Held** = the attempt failed as it should. **Pending** = not yet at
 | S28 | Sign in as a student already writing at another PC, or take a PC someone is using | Held: refused (`already_signed_in`, `seat_taken`) | `test_sign_in.py::test_one_student_one_pc` |
 | S29 | Read students' passwords from a package or the distributor's logs | Held: packages carry Argon2id hashes only; passwords from the roster source are never stored readable; the coordinator's download is password-checked and audited | `tests/distributor/test_exams_packages.py::test_students_get_exam_passwords_that_travel_only_as_hashes` |
 | S30 | Get students' passwords from the lab master (proctor screen, portal, results file) | Held: the master has only hashes and offers no page, download or field for them | `tests/master/test_sign_in.py::test_the_master_never_shows_or_sends_students_passwords` |
+| S31 | Use the proctor screen without signing in, with a forged token, or after signing out | Held: sign-in required; forged, expired or ended sessions refused | `tests/master/test_proctors.py` |
+| S32 | Guess a proctor's password | Held: same answer for unknown user and wrong password; lockout per username and per address | `test_proctors.py::test_wrong_username_and_password_look_the_same_and_guessing_is_locked` |
+| S33 | Submit a proctor form with another session's form token, or redirect sign-in to another site | Held: refused / only our own paths | `test_proctors.py` |
+| S34 | Act for a student from another browser at the same PC address (spoofed or a second device) | Held: "sign in again", no student data; exam calls refused | `tests/master/test_seat_access.py` |
+| S35 | Reuse a student's old token after a seat move, or carry it to another PC | Held: refused (seat and version in the token) | `test_seat_access.py::test_moving_or_reconnecting_rebinds_at_the_seat` |
+| S36 | Keep using a distributor sign-in after access is removed, or reuse a stolen refresh token | Held: ended at once; a reused refresh token ends the whole session (audited) | `tests/distributor/test_web_auth.py` |
+| S37 | Tokens with `alg: none`, another secret, audience or issuer, or tampered | Held: refused | `tests/exam_core/test_tokens.py` |
 | S26 | The kiosk loads anything from the internet | Held: no external URL in the built kiosk (checked at every build); CSP `'self'` only | `apps/kiosk/scripts/verify-build.mjs`; headless browser run (no request off the master) |
 
 ## PC side (pending the one-PC trial)

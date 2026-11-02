@@ -13,9 +13,11 @@ from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from master.controllers.exam import ExamService
 from master.controllers.pcs import PcService
+from master.controllers.seat_access import COOKIE, COOKIE_PATH, SeatAccess
 from master.enums import PcStatus
 from master.runtime import Runtime
 from master.signals import Signal, SignalError
@@ -40,6 +42,7 @@ _STATUS_FOR = {
     Signal.PC_OUT_OF_SERVICE: status.HTTP_403_FORBIDDEN,
     Signal.NOT_CHECKED_IN: status.HTTP_409_CONFLICT,
     Signal.WRONG_CREDENTIALS: status.HTTP_401_UNAUTHORIZED,
+    Signal.SIGN_IN_AGAIN: status.HTTP_401_UNAUTHORIZED,
     Signal.TOO_MANY_ATTEMPTS: status.HTTP_429_TOO_MANY_REQUESTS,
     Signal.ALREADY_SIGNED_IN: status.HTTP_409_CONFLICT,
     Signal.SEAT_TAKEN: status.HTTP_409_CONFLICT,
@@ -79,25 +82,84 @@ def service(runtime: Runtime = Depends(get_runtime)) -> ExamService:
     return ExamService(runtime)
 
 
+class StudentCookie(BaseHTTPMiddleware):
+    """Writes a new student token (from a sign-in or a first request that bound the session)
+    onto whatever response the route returns, pictures included."""
+
+    def __init__(self, app: FastAPI, runtime: Runtime) -> None:
+        super().__init__(app)
+        self.runtime = runtime
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        token = getattr(request.state, "student_token", None)
+        if token is not None:
+            _set_student_cookie(response, self.runtime, token)
+        return response
+
+
+def _set_student_cookie(response: Response, runtime: Runtime, token: str) -> None:
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=runtime.settings.STUDENT_TOKEN_HOURS * 3600,
+        httponly=True,
+        secure=runtime.settings.PORTAL_COOKIE_SECURE,
+        samesite="strict",
+        path=COOKIE_PATH,
+    )
+
+
+async def student_seat(
+    request: Request,
+    seat: int = Depends(seat_of),
+    runtime: Runtime = Depends(get_runtime),
+) -> int:
+    """The seat, for calls that read or change the exam: only the browser holding the student's
+    session token (or, before anyone holds it, the first request from this PC)."""
+    allowed, new_token = await SeatAccess(runtime).check(seat, request.cookies.get(COOKIE))
+    if not allowed:
+        raise SignalError(Signal.SIGN_IN_AGAIN)
+    request.state.student_token = new_token
+    return seat
+
+
 @router.get("/status", response_model=PortalStatus)
-async def portal_status(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+async def portal_status(
+    request: Request,
+    seat: int = Depends(seat_of),
+    exam: ExamService = Depends(service),
+    runtime: Runtime = Depends(get_runtime),
+) -> dict:
+    allowed, new_token = await SeatAccess(runtime).check(seat, request.cookies.get(COOKIE))
+    if not allowed:  # say so, without anything about the student or their exam
+        view = await exam.portal_status(seat)
+        keep = ("seat", "pc_address", "lab_id", "server_now")
+        return strip_none({**{k: view.get(k) for k in keep}, "state": "sign_in_again"})
+    request.state.student_token = new_token
     return strip_none(await exam.portal_status(seat))
 
 
 @router.post("/sign-in", response_model=PortalStatus)
 async def sign_in(
-    body: SignIn, seat: int = Depends(seat_of), exam: ExamService = Depends(service)
+    body: SignIn,
+    request: Request,
+    seat: int = Depends(seat_of),
+    exam: ExamService = Depends(service),
+    runtime: Runtime = Depends(get_runtime),
 ) -> dict:
-    return strip_none(await exam.sign_in(seat, body.student_id, body.password))
+    view = await exam.sign_in(seat, body.student_id, body.password)
+    request.state.student_token = await SeatAccess(runtime).bind_after_sign_in(seat)
+    return strip_none(view)
 
 
 @router.post("/start", response_model=PortalStatus)
-async def start(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+async def start(seat: int = Depends(student_seat), exam: ExamService = Depends(service)) -> dict:
     return strip_none(await exam.start(seat))
 
 
 @router.get("/exam", response_model=PaperView)
-async def paper(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+async def paper(seat: int = Depends(student_seat), exam: ExamService = Depends(service)) -> dict:
     return await exam.paper(seat)
 
 
@@ -105,7 +167,7 @@ async def paper(seat: int = Depends(seat_of), exam: ExamService = Depends(servic
 async def save_answer(
     question_id: str,
     request: Request,
-    seat: int = Depends(seat_of),
+    seat: int = Depends(student_seat),
     exam: ExamService = Depends(service),
     runtime: Runtime = Depends(get_runtime),
 ) -> dict:
@@ -124,19 +186,19 @@ async def save_answer(
 
 
 @router.get("/time", response_model=TimeView)
-async def time(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+async def time(seat: int = Depends(student_seat), exam: ExamService = Depends(service)) -> dict:
     view = await exam.portal_status(seat)
     return strip_none({k: view.get(k) for k in ("state", "remaining_ms", "deadline", "server_now")})
 
 
 @router.post("/submit", response_model=PortalStatus)
-async def submit(seat: int = Depends(seat_of), exam: ExamService = Depends(service)) -> dict:
+async def submit(seat: int = Depends(student_seat), exam: ExamService = Depends(service)) -> dict:
     return strip_none(await exam.submit(seat))
 
 
 @router.get("/images/{digest}", response_class=Response)
 async def image(
-    digest: str, seat: int = Depends(seat_of), exam: ExamService = Depends(service)
+    digest: str, seat: int = Depends(student_seat), exam: ExamService = Depends(service)
 ) -> Response:
     if not SHA256_RE.fullmatch(digest):
         raise SignalError(Signal.NOT_FOUND)
@@ -153,6 +215,7 @@ def create_portal_app(runtime: Runtime) -> FastAPI:
     app = FastAPI(title="Momtahan portal", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.runtime = runtime
     app.add_middleware(SecurityHeaders)
+    app.add_middleware(StudentCookie, runtime=runtime)
     app.include_router(router)
 
     @app.get("/api/v1/health")

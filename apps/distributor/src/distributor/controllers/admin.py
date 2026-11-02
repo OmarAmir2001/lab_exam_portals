@@ -23,6 +23,7 @@ from distributor.models.repositories import (
     ExamRepo,
     LabRepo,
     PackageRepo,
+    ProctorRepo,
     RecipeRepo,
     ResultsRepo,
     SessionRepo,
@@ -211,13 +212,48 @@ class AdminController:
 
     # ---- people -----------------------------------------------------------------------------
 
-    async def users(self) -> list[tuple[t.User, list[str]]]:
+    async def users(self) -> list[tuple[t.User, list[str], list[str]]]:
+        """Each person with their subjects and, for proctors, their labs."""
         rows = await UserRepo(self.session).list_with_subjects()
+        labs = await ProctorRepo(self.session).labs_by_user()
+        await end_read(self.session)
+        return [(user, codes, labs.get(user.id, [])) for user, codes in rows]
+
+    async def labs(self) -> list[tuple[t.Lab, t.LabEnrollment | None]]:
+        rows = await LabRepo(self.session).list_all()
         await end_read(self.session)
         return rows
 
+    async def _check_labs(self, lab_ids: list[str]) -> list[str]:
+        clean = sorted({lab.strip() for lab in lab_ids if lab.strip()})
+        for lab_id in clean:
+            if await LabRepo(self.session).usable(lab_id) is None:
+                raise AdminError(f"no lab {lab_id!r}")
+        return clean
+
+    async def set_proctor_labs(self, actor: str, user_id: uuid.UUID, lab_ids: list[str]) -> None:
+        """Which labs' proctor screens this proctor may sign in to (each lab learns on its next
+        sync)."""
+        async with self.session.begin():
+            user = await UserRepo(self.session).by_id(user_id)
+            if user is None or user.role is not UserRole.PROCTOR:
+                raise AdminError("only proctors are assigned to labs")
+            labs = await self._check_labs(lab_ids)
+            if not labs:
+                raise AdminError("tick at least one lab (or remove the proctor's access)")
+            await ProctorRepo(self.session).set_labs(user_id, labs)
+            await AuditRepo(self.session).record(
+                actor, AuditAction.USER_UPDATED, username=user.username, labs=labs
+            )
+
     async def create_user(
-        self, actor: str, username: str, display_name: str, role: UserRole, password: str
+        self,
+        actor: str,
+        username: str,
+        display_name: str,
+        role: UserRole,
+        password: str,
+        lab_ids: list[str] | None = None,
     ) -> t.User:
         username = username.strip().lower()
         display_name = display_name.strip()
@@ -232,9 +268,14 @@ class AdminController:
             users = UserRepo(self.session)
             if await users.by_username(username):
                 raise AdminError(f"the username {username!r} is taken")
+            labs = await self._check_labs(lab_ids or []) if role is UserRole.PROCTOR else []
+            if role is UserRole.PROCTOR and not labs:
+                raise AdminError("tick the labs this proctor works in")
             user = await users.create(username, display_name, password_hash, role)
+            if labs:
+                await ProctorRepo(self.session).set_labs(user.id, labs)
             await AuditRepo(self.session).record(
-                actor, AuditAction.USER_CREATED, username=username, role=role.value
+                actor, AuditAction.USER_CREATED, username=username, role=role.value, labs=labs
             )
         return user
 

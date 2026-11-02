@@ -67,6 +67,16 @@ class User(Base):
     created_at: Mapped[datetime] = _created()
 
 
+class ProctorLab(Base):
+    """Which labs' proctor screens a proctor may sign in to."""
+
+    __tablename__ = "proctor_labs"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    lab_id: Mapped[str] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), primary_key=True)
+
+
 class Session(Base):
     __tablename__ = "sessions"
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -77,7 +87,13 @@ class Session(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # last time the person re-entered their password ("confirm your password" for sensitive actions)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    __table_args__ = (Index("ix_sessions_user_id", "user_id"),)
+    # The refresh token rotates on every use; the one before is kept to spot a stolen copy.
+    previous_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        Index("ix_sessions_user_id", "user_id"),
+        Index("ix_sessions_previous_token_hash", "previous_token_hash"),
+    )
 
 
 class LoginFailure(Base):

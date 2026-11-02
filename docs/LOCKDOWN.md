@@ -19,6 +19,8 @@ No single layer is enough; a student at a PC they control can defeat any browser
    can open the master and nothing else.
 5. **Procedure:** proctors in the room, ID cards checked at the PCs, PCs wiped between exams.
 
+Who may sign in where, and how sessions end: [SECURITY.md](SECURITY.md).
+
 ## 1. The lab network (once, by lab IT)
 
 - Put the lab on its **own network segment** (VLAN or switch) with **no route to the internet**.

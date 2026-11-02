@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from exam_core.limits import ImportLimits
+from exam_core.tokens import TokenSigner
 from exam_core.wavecode import KdfParams
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,9 @@ from distributor.enums import RosterSourceKind
 
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
+
+JWT_ISSUER = "momtahan-distributor"
+WEB_AUDIENCE = "distributor-web"
 
 _ENV = SettingsConfigDict(env_file=".env", env_prefix="DISTRIBUTOR_", extra="ignore")
 
@@ -45,9 +49,16 @@ class Settings(DatabaseSettings):
         ]
     )
     TIMEZONE: str = "Africa/Cairo"  # how the institute reads and types exam times
-    SESSION_COOKIE_NAME: str = "exam_session"
+    # Sign-in: a short-lived JWT (access) plus a rotating refresh token whose hash is the server
+    # session; ending the session (sign out, remove access) works at once.
+    JWT_SECRET: SecretStr = Field(
+        min_length=43
+    )  # e.g. python -c "import secrets; print(secrets.token_urlsafe(48))"
+    ACCESS_TOKEN_MINUTES: int = Field(15, ge=1, le=60)
+    SESSION_COOKIE_NAME: str = "exam_session"  # the access token
+    REFRESH_COOKIE_NAME: str = "exam_refresh"
     SESSION_COOKIE_SECURE: bool = True
-    SESSION_TTL_MINUTES: int = Field(480, gt=0)
+    SESSION_TTL_MINUTES: int = Field(480, gt=0)  # how long a sign-in lasts (the refresh token)
     LOGIN_MAX_FAILURES: int = Field(5, gt=0)
     PASSWORD_CONFIRM_MINUTES: int = Field(5, ge=1, le=60)  # re-check window, sensitive actions
     # How often distributor-web checks for results due for removal. It only removes anything if
@@ -122,6 +133,10 @@ class Settings(DatabaseSettings):
     def _known_timezone(cls, value: str) -> str:
         ZoneInfo(value)  # raises for an unknown zone: fail at startup
         return value
+
+    @property
+    def token_signer(self) -> TokenSigner:
+        return TokenSigner(self.JWT_SECRET.get_secret_value().encode(), JWT_ISSUER)
 
     @property
     def zone(self) -> ZoneInfo:

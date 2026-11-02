@@ -33,6 +33,13 @@ Run it as a **single process** (SQLite, in-memory pools, one clock). Never run r
 Startup fails loudly if the keys are readable by others, belong to another lab, the distributor
 key isn't a distributor key, or SQLite is older than 3.37.
 
+## Signing in (proctors)
+
+The proctor screen needs a proctor account: the coordinator adds proctors on the distributor's
+People page and assigns their labs; this master receives them on its next sync. Until the link
+works, lab IT can add a local emergency account: `lab-master-admin proctor add --username ...`
+(remove it afterwards). Details and the student-side tokens: [docs/SECURITY.md](../../docs/SECURITY.md).
+
 ## A wave, from the proctor station
 
 1. **Sync** shows the package arrived ("CS101 Midterm, 2 waves").

@@ -43,12 +43,17 @@ async def current_user(
     settings: Settings = Depends(get_settings),
     passwords: Passwords = Depends(get_passwords),
 ) -> SignedIn:
-    token = request.cookies.get(settings.SESSION_COOKIE_NAME)
-    signed_in = await AuthController(session, settings, passwords).resolve(token, datetime.now(UTC))
+    signed_in = await AuthController(session, settings, passwords).resolve(
+        request.cookies.get(settings.SESSION_COOKIE_NAME),
+        request.cookies.get(settings.REFRESH_COOKIE_NAME),
+        datetime.now(UTC),
+    )
     if signed_in is None:
         path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         raise LoginRequired(quote(path, safe="/?=&"))
     request.state.csrf_token = signed_in.csrf_token
+    if signed_in.renewed is not None:  # written onto the response by RenewedTokens
+        request.state.renewed_tokens = signed_in.renewed
     return signed_in
 
 

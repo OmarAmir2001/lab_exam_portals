@@ -469,7 +469,19 @@ class ExamService:
                 row = await SessionRepo(session).by_student(package_id, student_id)
                 if row is None or row.state not in ACTIVE_SESSION_STATES:
                     raise SignalError(Signal.NOT_CHECKED_IN)
-                if new_seat == row.seat:
+                # either way the student's old browser loses its token; the PC at the (new) seat
+                # binds on its next request
+                row.token_version += 1
+                row.token_bound = False
+                if new_seat == row.seat:  # "reconnect": the same PC lost the student's session
+                    await self._event(
+                        session,
+                        EventKind.PC_RECONNECTED,
+                        package_id,
+                        row.wave,
+                        student_id=student_id,
+                        seat=row.seat,
+                    )
                     return
                 taken = set(await SessionRepo(session).busy_seats())
                 self._choose_seat(new_seat, taken)

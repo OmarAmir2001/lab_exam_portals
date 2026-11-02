@@ -5,17 +5,17 @@
 {% block content %}
 <div class="grid gap-lg lg:grid-cols-12">
   <section class="card lg:col-span-8" aria-labelledby="list-h">
-    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("group", cls="text-primary-container") }}Doctors and coordinators</h2></div>
-    <p class="help mb-sm">Remove access signs the person out everywhere, blocks sign-in and takes them off their subjects. Their questions and the audit log keep their name. Restore access later if needed (add their subjects again under Subjects).</p>
+    <div class="card-header"><h2 id="list-h" class="section-title flex items-center gap-xs">{{ icon("group", cls="text-primary-container") }}Doctors, coordinators and proctors</h2></div>
+    <p class="help mb-sm">A removed proctor can no longer sign in at their labs once each lab master syncs (every minute or so while no wave runs). Remove access signs the person out everywhere, blocks sign-in and takes them off their subjects. Their questions and the audit log keep their name. Restore access later if needed (add their subjects again under Subjects).</p>
     <div class="overflow-x-auto">
     <table class="table">
-      <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Subjects</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Subjects or labs</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
-      {% for u, codes in users %}
+      {% for u, codes, plabs in users %}
         <tr>
           <td><span class="font-semibold" dir="auto">{{ u.display_name }}</span><br><span class="font-mono text-label-sm text-on-surface-variant">{{ u.username }}</span></td>
-          <td>{{ "Coordinator" if u.role.value == "admin" else "Doctor" }}</td>
-          <td><span class="flex flex-wrap gap-xs">{% for c in codes %}<span class="badge badge-info">{{ c }}</span>{% else %}<span class="text-on-surface-variant">-</span>{% endfor %}</span></td>
+          <td>{{ {"admin": "Coordinator", "doctor": "Doctor", "proctor": "Proctor"}[u.role.value] }}</td>
+          <td><span class="flex flex-wrap gap-xs">{% if u.role.value == "proctor" %}{% for l in plabs %}<span class="badge badge-neutral">{{ icon("lab_profile") }}{{ l }}</span>{% else %}<span class="text-on-surface-variant">no lab</span>{% endfor %}{% else %}{% for c in codes %}<span class="badge badge-info">{{ c }}</span>{% else %}<span class="text-on-surface-variant">-</span>{% endfor %}{% endif %}</span></td>
           <td>{% if u.is_active %}<span class="badge badge-ok">{{ icon("check_circle") }}Active</span>{% else %}<span class="badge badge-neutral">{{ icon("lock") }}Access removed</span>{% endif %}</td>
           <td>
             <details class="relative">
@@ -26,6 +26,14 @@
                   <input class="input" id="pw-{{ u.id }}" name="password" type="password" autocomplete="new-password" minlength="12" required>
                   <button class="btn btn-secondary btn-sm" type="submit">{{ icon("key") }}Reset password</button>
                 </form>
+                {% if u.role.value == "proctor" %}
+                <form method="post" action="/admin/users/{{ u.id }}/labs" class="flex flex-col gap-xs border-t border-border pt-sm">{{ csrf() }}
+                  <fieldset class="flex flex-col gap-xs"><legend class="label">Labs {{ u.username }} proctors</legend>
+                    {% for lab in labs %}<label class="check text-body-sm"><input type="checkbox" name="labs" value="{{ lab.id }}" {% if lab.id in plabs %}checked{% endif %}>{{ lab.id }}{% if lab.name %} · {{ lab.name }}{% endif %}</label>{% endfor %}
+                  </fieldset>
+                  <button class="btn btn-secondary btn-sm" type="submit">{{ icon("lab_profile") }}Save labs</button>
+                </form>
+                {% endif %}
                 {% if u.id != user.id %}
                 <form method="post" action="/admin/users/{{ u.id }}/active">{{ csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.is_active else 'true' }}">
                   <button class="btn btn-sm w-full {{ 'btn-danger' if u.is_active else 'btn-secondary' }}" type="submit">{{ icon("lock" if u.is_active else "lock_open") }}{{ "Remove access" if u.is_active else "Restore access" }}</button></form>
@@ -40,11 +48,15 @@
     </div>
   </section>
   <section class="card lg:col-span-4" aria-labelledby="new-h">
-    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("person_add", cls="text-primary-container") }}Add a doctor or coordinator</h2></div>
+    <div class="card-header"><h2 id="new-h" class="section-title flex items-center gap-xs">{{ icon("person_add", cls="text-primary-container") }}Add a person</h2></div>
     <form method="post" action="/admin/users" class="flex flex-col gap-md">{{ csrf() }}
       <div class="field"><label class="label" for="username">Username</label><input class="input" id="username" name="username" required maxlength="64" autocomplete="off" value="{{ form.username if form else '' }}" aria-describedby="u-help"><p id="u-help" class="help">Lower-case, e.g. dr.amal</p></div>
       <div class="field"><label class="label" for="display_name">Name</label><input class="input" id="display_name" name="display_name" required maxlength="200" dir="auto" value="{{ form.display_name if form else '' }}"></div>
-      <div class="field"><label class="label" for="role">Role</label><select class="input" id="role" name="role"><option value="doctor">Doctor</option><option value="admin">Coordinator (admin console)</option></select></div>
+      <div class="field"><label class="label" for="role">Role</label><select class="input" id="role" name="role"><option value="doctor">Doctor</option><option value="proctor">Proctor (signs in on a lab's proctor screen)</option><option value="admin">Coordinator (admin console)</option></select></div>
+      <fieldset class="flex flex-col gap-xs"><legend class="label">Labs (proctors only)</legend>
+        <p class="help">The labs whose proctor screen this proctor may sign in to. Each lab learns about the account on its next sync.</p>
+        {% for lab in labs %}<label class="check text-body-sm"><input type="checkbox" name="labs" value="{{ lab.id }}">{{ lab.id }}{% if lab.name %} · {{ lab.name }}{% endif %}</label>{% else %}<p class="help">No labs yet.</p>{% endfor %}
+      </fieldset>
       <div class="field"><label class="label" for="password">First password</label><input class="input" id="password" name="password" type="password" minlength="12" required autocomplete="new-password" aria-describedby="p-help"><p id="p-help" class="help">At least 12 characters. They can change it under their name, top right.</p></div>
       <button class="btn btn-primary" type="submit" data-busy-label="Creating…">{{ icon("person_add") }}Create account</button>
     </form>

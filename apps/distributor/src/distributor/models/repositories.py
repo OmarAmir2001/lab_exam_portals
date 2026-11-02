@@ -100,12 +100,13 @@ class UserRepo(_Repo):
 class SessionRepo(_Repo):
     async def create(
         self, user_id: uuid.UUID, token_hash: str, csrf: str, expires_at: datetime
-    ) -> None:
-        self.session.add(
-            t.Session(
-                user_id=user_id, token_hash=token_hash, csrf_token=csrf, expires_at=expires_at
-            )
+    ) -> t.Session:
+        row = t.Session(
+            user_id=user_id, token_hash=token_hash, csrf_token=csrf, expires_at=expires_at
         )
+        self.session.add(row)
+        await self.session.flush()
+        return row
 
     async def active(self, token_hash: str, now: datetime) -> tuple[t.Session, t.User] | None:
         stmt = (
@@ -116,12 +117,27 @@ class SessionRepo(_Repo):
         row = (await self.session.execute(stmt)).first()
         return (row[0], row[1]) if row else None
 
-    async def delete(self, token_hash: str) -> None:
-        await self.session.execute(delete(t.Session).where(t.Session.token_hash == token_hash))
+    async def by_id(self, session_id: uuid.UUID, now: datetime) -> tuple[t.Session, t.User] | None:
+        """The session a token names, if it hasn't ended and its user still has access."""
+        stmt = (
+            select(t.Session, t.User)
+            .join(t.User, t.User.id == t.Session.user_id)
+            .where(t.Session.id == session_id, t.Session.expires_at > now, t.User.is_active)
+        )
+        row = (await self.session.execute(stmt)).first()
+        return (row[0], row[1]) if row else None
 
-    async def confirm(self, token_hash: str, at: datetime) -> None:
+    async def by_previous_hash(self, token_hash: str) -> t.Session | None:
+        return await self.session.scalar(
+            select(t.Session).where(t.Session.previous_token_hash == token_hash)
+        )
+
+    async def delete(self, session_id: uuid.UUID) -> None:
+        await self.session.execute(delete(t.Session).where(t.Session.id == session_id))
+
+    async def confirm(self, session_id: uuid.UUID, at: datetime) -> None:
         await self.session.execute(
-            update(t.Session).where(t.Session.token_hash == token_hash).values(confirmed_at=at)
+            update(t.Session).where(t.Session.id == session_id).values(confirmed_at=at)
         )
 
     async def delete_for_user(self, user_id: uuid.UUID) -> None:
@@ -130,6 +146,37 @@ class SessionRepo(_Repo):
 
     async def delete_expired(self, now: datetime) -> None:
         await self.session.execute(delete(t.Session).where(t.Session.expires_at <= now))
+
+
+class ProctorRepo(_Repo):
+    async def labs_by_user(self) -> dict[uuid.UUID, list[str]]:
+        rows = await self.session.execute(
+            select(t.ProctorLab.user_id, t.ProctorLab.lab_id).order_by(t.ProctorLab.lab_id)
+        )
+        out: dict[uuid.UUID, list[str]] = {}
+        for user_id, lab_id in rows.all():
+            out.setdefault(user_id, []).append(lab_id)
+        return out
+
+    async def set_labs(self, user_id: uuid.UUID, lab_ids: Sequence[str]) -> None:
+        """Replace the assignments (inside the caller's transaction, so all or nothing)."""
+        await self.session.execute(delete(t.ProctorLab).where(t.ProctorLab.user_id == user_id))
+        self.session.add_all(t.ProctorLab(user_id=user_id, lab_id=lab) for lab in set(lab_ids))
+        await self.session.flush()
+
+    async def for_lab(self, lab_id: str) -> list[t.User]:
+        """Active proctors assigned to this lab."""
+        stmt = (
+            select(t.User)
+            .join(t.ProctorLab, t.ProctorLab.user_id == t.User.id)
+            .where(
+                t.ProctorLab.lab_id == lab_id,
+                t.User.role == UserRole.PROCTOR,
+                t.User.is_active,
+            )
+            .order_by(t.User.username)
+        )
+        return list((await self.session.scalars(stmt)).all())
 
 
 class LoginFailureRepo(_Repo):

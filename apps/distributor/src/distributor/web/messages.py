@@ -4,6 +4,7 @@ from distributor.signals import Signal
 
 MESSAGES: dict[Signal, str] = {
     Signal.BAD_CREDENTIALS: "Wrong username or password.",
+    Signal.PROCTOR_ACCOUNT: "This is a proctor account: sign in on your lab's proctor screen.",
     Signal.PASSWORD_WRONG: (
         "That password is wrong. After a few wrong tries you are signed out and sign-in is "
         "locked for a while."

@@ -15,6 +15,7 @@ class Signal(StrEnum):
     WRONG_CREDENTIALS = "wrong_credentials"  # unknown ID or wrong password: never says which
     TOO_MANY_ATTEMPTS = "too_many_attempts"
     ALREADY_SIGNED_IN = "already_signed_in"  # this student is at another PC
+    SIGN_IN_AGAIN = "sign_in_again"  # this browser isn't (or no longer) the one bound to the exam
     WAVE_NOT_OPEN = "wave_not_open"
     WAVE_NEEDS_CODE = "wave_needs_code"  # after a restart: the proctor re-enters the wave code
     NOT_STARTED = "not_started"

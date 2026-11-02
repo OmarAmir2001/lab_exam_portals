@@ -21,6 +21,7 @@ from tests.master.conftest import (
     SEAT_ADDRESSES,
     client_for,
     make_package,
+    pc_client,
     runtime_for,
 )
 
@@ -34,7 +35,7 @@ async def _ready(env, *, open_wave: bool = True):
 
 
 def _portal(env, seat: int):
-    return client_for(create_portal_app(env.runtime), SEAT_ADDRESSES[seat])
+    return pc_client(env.runtime, SEAT_ADDRESSES[seat])
 
 
 async def _put(client, question, seq, answer):

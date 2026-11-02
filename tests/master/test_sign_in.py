@@ -5,9 +5,8 @@ import re
 import pytest
 from master.controllers.exam import ExamService
 from master.controllers.packages import PackageImporter
-from master.web.portal_app import create_portal_app
 
-from tests.master.conftest import PASSWORDS, SEAT_ADDRESSES, client_for, make_package
+from tests.master.conftest import PASSWORDS, SEAT_ADDRESSES, make_package, pc_client
 
 
 @pytest.fixture
@@ -19,7 +18,7 @@ async def wave_open(env):
 
 
 def _pc(env, seat: int):
-    return client_for(create_portal_app(env.runtime), SEAT_ADDRESSES[seat])
+    return pc_client(env.runtime, SEAT_ADDRESSES[seat])
 
 
 async def _sign_in(env, seat: int, student_id: str, password: str):
@@ -95,15 +94,14 @@ async def test_the_master_never_shows_or_sends_students_passwords(env, wave_open
 
     from exam_core.results import open_results
     from master.models.repositories import OutboxRepo
-    from master.web.admin_app import create_admin_app
 
-    from tests.master.conftest import DISTRIBUTOR, LAB, PROCTOR
+    from tests.master.conftest import DISTRIBUTOR, LAB, proctor_client
 
     package_id, _ = wave_open
     leaks = ("$argon2id", "password_hash", *PASSWORDS.values())
     await _sign_in(env, 1, "s1", PASSWORDS["s1"])
 
-    admin = client_for(create_admin_app(env.runtime), PROCTOR)
+    admin = await proctor_client(env.runtime)
     for path in ("/", "/pcs", f"/live/{package_id}/1", f"/?w={package_id}:1"):
         page = await admin.get(path)
         assert page.status_code == 200, path
@@ -130,9 +128,8 @@ async def test_rolling_waves_reuse_each_pc_as_soon_as_its_student_finishes(env, 
     """Close wave 1 (no new starts) and open wave 2 while wave 1's last students still write;
     each PC takes a wave-2 student a minute after its own student finishes."""
     from master.signals import SignalError
-    from master.web.admin_app import create_admin_app
 
-    from tests.master.conftest import PROCTOR
+    from tests.master.conftest import proctor_client
 
     package_id, sealed = wave_open
     exam = ExamService(env.runtime)
@@ -157,7 +154,7 @@ async def test_rolling_waves_reuse_each_pc_as_soon_as_its_student_finishes(env, 
     code, body = await _sign_in(env, 1, "s4", PASSWORDS["s4"])  # PC 1 is free again
     assert (code, body["student_id"], body["wave"]) == (200, "s4", 2)
 
-    page = await client_for(create_admin_app(env.runtime), PROCTOR).get(f"/?w={package_id}:2")
+    page = await (await proctor_client(env.runtime)).get(f"/?w={package_id}:2")
     assert 'In use · <span class="font-mono">cs101-mid</span> W1' in page.text  # PC 2
 
     with pytest.raises(SignalError, match="students_still_writing"):

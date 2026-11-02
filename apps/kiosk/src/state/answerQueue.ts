@@ -44,6 +44,8 @@ export interface QueueOptions {
 
 const RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000] as const;
 const CLOSING_SIGNALS = new Set(["time_up", "already_finished", "not_started", "not_checked_in"]);
+/** Refusals that end once the student signs in again on this PC: never drop the answer. */
+const RETRY_SIGNALS = new Set(["sign_in_again"]);
 
 export class AnswerQueue {
   private seq: number;
@@ -123,6 +125,11 @@ export class AnswerQueue {
       } catch (error) {
         if (error instanceof ApiError && CLOSING_SIGNALS.has(error.signal)) {
           this.close(error.signal);
+          return;
+        }
+        if (error instanceof ApiError && RETRY_SIGNALS.has(error.signal)) {
+          // This browser must sign in again: keep the answer and send it once that's done.
+          this.scheduleRetry();
           return;
         }
         if (error instanceof ApiError && error.status < 500) {

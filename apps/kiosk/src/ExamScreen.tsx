@@ -197,6 +197,10 @@ function Exam({ status, online, setOnline, onEnded, paper }: ExamProps & { paper
       end(result);
       queue.close("submitted");
     } catch (error) {
+      if (error instanceof ApiError && error.signal === "sign_in_again") {
+        onEnded(null); // the waiting screen asks the student to sign in again; answers stay queued
+        return;
+      }
       if (error instanceof ApiError && error.status < 500) {
         queue.close(error.signal);
         return;

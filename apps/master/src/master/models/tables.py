@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from master.enums import PackageState, PcStatus, SessionState, WaveState
+from master.enums import PackageState, PcStatus, ProctorSource, SessionState, WaveState
 from master.models.types import EnumText, Flag, JsonText, UtcDateTime
 
 STRICT = {"sqlite_strict": True}
@@ -106,6 +106,47 @@ class RosterEntry(Base):
     )
 
 
+class Proctor(Base):
+    """Who may use the proctor screen: from the distributor (the coordinator's People page) or a
+    local emergency account. Only an Argon2id password hash is kept."""
+
+    __tablename__ = "proctors"
+    username: Mapped[str] = mapped_column(Text, primary_key=True)
+    display_name: Mapped[str] = mapped_column(Text)
+    password_hash: Mapped[str] = mapped_column(Text)
+    source: Mapped[ProctorSource] = mapped_column(EnumText(ProctorSource))
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    __table_args__ = (
+        CheckConstraint(_in("source", ProctorSource), name="ck_proctors_source"),
+        STRICT,
+    )
+
+
+class ProctorSession(Base):
+    """A proctor's sign-in. The JWT cookie names it; deleting the row ends it at once."""
+
+    __tablename__ = "proctor_sessions"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)  # random, in the JWT's `sid`
+    username: Mapped[str] = mapped_column(Text, ForeignKey("proctors.username", ondelete="CASCADE"))
+    csrf_token: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    __table_args__ = (Index("ix_proctor_sessions_username", "username"), STRICT)
+
+
+class ProctorLoginFailure(Base):
+    __tablename__ = "proctor_login_failures"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    username: Mapped[str] = mapped_column(Text)
+    address: Mapped[str] = mapped_column(Text)
+    __table_args__ = (
+        Index("ix_proctor_login_failures_username", "username", "at"),
+        Index("ix_proctor_login_failures_address", "address", "at"),
+        STRICT,
+    )
+
+
 class SignInFailure(Base):
     """A wrong ID or password typed at a PC; recent ones lock that student and that PC out for a
     while. Never holds what was typed as the password."""
@@ -138,6 +179,9 @@ class ExamSession(Base):
     ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     seat_moves: Mapped[list[Any]] = mapped_column(JsonText, default=list)
     last_seq: Mapped[int] = mapped_column(Integer, default=0)
+    # which browser may act for this session (controllers/seat_access.py)
+    token_bound: Mapped[bool] = mapped_column(Flag, default=False, server_default=text("0"))
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     __table_args__ = (
         UniqueConstraint("package_id", "student_id", name="uq_sessions_student"),
         Index(

@@ -5,14 +5,13 @@ import re
 from master.controllers.packages import PackageImporter
 from master.web.admin_app import create_admin_app
 
-from tests.master.conftest import PROCTOR, SEAT_ADDRESSES, client_for, make_package
+from tests.master.conftest import SEAT_ADDRESSES, client_for, make_package, proctor_client
 
 CSRF = re.compile(r'<meta name="csrf-token" content="([^"]+)">')
 
 
 async def _admin(env):
-    app = create_admin_app(env.runtime)
-    client = client_for(app, PROCTOR)
+    client = await proctor_client(env.runtime)
     page = await client.get("/")
     return client, CSRF.search(page.text)[1], page
 
@@ -156,6 +155,9 @@ async def test_the_proctor_screen_says_which_day_it_is_in_local_time(env) -> Non
     system = await client.get("/system")
     assert "Distributor link" in system.text and "Back up the database now" in system.text
     env.clock.advance(3 * 24 * 3600)
+    expired = await client.get("/schedule")  # the 12-hour proctor session has ended
+    assert expired.status_code == 303 and expired.headers["location"].startswith("/login")
+    client = await proctor_client(env.runtime)
     later = await client.get("/schedule")
     assert "No waves today" in later.text and "Sun 01 Nov 2026" in later.text
     assert "wave 1" in (await client.get("/")).text  # the day badge: not today

@@ -4,7 +4,8 @@ import asyncio
 import hashlib
 import io
 import os
-from collections.abc import AsyncIterator, Callable
+import secrets
+from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -240,9 +241,55 @@ async def env(tmp_path: Path) -> AsyncIterator[Env]:
 
 
 def client_for(app, address: str) -> AsyncClient:
+    # https: the session cookies are Secure, as on a lab network with TLS
     return AsyncClient(
-        transport=ASGITransport(app=app, client=(address, 40000)), base_url="http://master"
+        transport=ASGITransport(app=app, client=(address, 40000)), base_url="https://master"
     )
+
+
+_PCS: dict[str, tuple[int, AsyncClient]] = {}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_browsers() -> Iterator[None]:
+    _PCS.clear()  # no cookie carries over from one test to the next
+    yield
+    _PCS.clear()
+
+
+def pc_client(runtime: Runtime, address: str) -> AsyncClient:
+    """The browser on one lab PC: its cookies last the whole test, also across a master restart
+    (a new runtime), as a kiosk browser's would."""
+    from master.web.portal_app import create_portal_app
+
+    known = _PCS.get(address)
+    if known is None or known[0] != id(runtime):
+        client = client_for(create_portal_app(runtime), address)
+        if known is not None:
+            client.cookies = known[1].cookies
+        _PCS[address] = (id(runtime), client)
+    return _PCS[address][1]
+
+
+PROCTOR_USER = "proctor.test"
+PROCTOR_PASSWORD = secrets.token_urlsafe(16)  # made up per test run
+
+
+async def proctor_client(runtime: Runtime, address: str = PROCTOR) -> AsyncClient:
+    """A signed-in proctor at the proctor station (a local account made for the test)."""
+    from master.controllers.proctors import ProctorService
+    from master.web.admin_app import create_admin_app
+
+    await ProctorService(runtime).add_local(PROCTOR_USER, "Test Proctor", PROCTOR_PASSWORD)
+    client = AsyncClient(
+        transport=ASGITransport(app=create_admin_app(runtime), client=(address, 40000)),
+        base_url="https://master",  # the session cookie is Secure, as in production
+    )
+    response = await client.post(
+        "/login", data={"username": PROCTOR_USER, "password": PROCTOR_PASSWORD}
+    )
+    assert response.status_code == 303, response.text
+    return client
 
 
 SeatClient = Callable[[int], AsyncClient]

@@ -372,7 +372,8 @@
               "checked_in",
               "started",
               "submitted",
-              "locked_by_timeout"
+              "locked_by_timeout",
+              "sign_in_again"
             ],
             "title": "State",
             "type": "string"
@@ -555,7 +556,8 @@
               "checked_in",
               "started",
               "submitted",
-              "locked_by_timeout"
+              "locked_by_timeout",
+              "sign_in_again"
             ],
             "title": "State",
             "type": "string"

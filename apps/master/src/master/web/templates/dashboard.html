@@ -92,11 +92,12 @@
       {% if w.people %}
       <section class="card" aria-labelledby="move-h">
         <details>
-          <summary id="move-h" class="cursor-pointer font-label text-label-lg">Move a student to another seat (PC failed)</summary>
+          <summary id="move-h" class="cursor-pointer font-label text-label-lg">Move a student to another seat, or reconnect a PC</summary>
+          <p class="help mt-xs">A PC failed: give the new seat. A PC says "Sign in again" and the student has no password: give the same seat to reconnect it.</p>
           <form method="post" action="/move" class="mt-sm flex flex-col gap-sm"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="package_id" value="{{ pkg }}">
             <div class="field"><label class="label" for="mv-s">Student ID</label><input class="input input-mono" id="mv-s" name="student_id" required maxlength="32"></div>
             <div class="field"><label class="label" for="mv-t">New seat</label><input class="input tnum" id="mv-t" name="seat" inputmode="numeric" required maxlength="3"></div>
-            <button type="submit" class="btn btn-secondary">{{ icon("swap_horiz") }}Move (keeps the remaining time)</button>
+            <button type="submit" class="btn btn-secondary">{{ icon("swap_horiz") }}Move or reconnect (keeps the remaining time)</button>
           </form>
         </details>
       </section>
