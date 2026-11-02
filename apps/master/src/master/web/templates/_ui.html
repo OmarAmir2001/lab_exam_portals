@@ -31,3 +31,11 @@
 {%- endmacro %}
 
 {% macro clock(seconds) -%}{{ "%02d:%02d"|format(seconds // 60, seconds % 60) }}{%- endmacro %}
+
+{# A progress ring for the hero card: pct 0-100, a big value and a caption inside. #}
+{% macro ring(pct, big, small, label) -%}
+<div class="progress-ring" role="img" aria-label="{{ label }}">
+  <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="10"/>{% if pct > 0 %}<circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ pct }} 100"/>{% endif %}</svg>
+  <span class="flex flex-col items-center leading-tight"><span class="font-headline text-headline-xl tnum">{{ big }}</span><span class="text-label-md">{{ small }}</span></span>
+</div>
+{%- endmacro %}

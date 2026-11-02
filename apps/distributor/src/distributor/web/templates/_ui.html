@@ -26,14 +26,23 @@
 <p class="alert alert-{{ kind }}" {% if kind == "danger" %}role="alert"{% endif %}>{{ icon(icon_name or icons[kind], cls="mt-0.5") }}<span>{{ text }}</span></p>
 {%- endmacro %}
 
-{% macro metric(value, label, kind="neutral", icon_name="info") -%}
-{%- set tone = {"ok": "text-ok", "warn": "text-warn", "danger": "text-danger", "neutral": "text-primary-container"}[kind] -%}
-<div class="card flex items-center gap-md">
-  <span class="flex size-10 items-center justify-center rounded-sm bg-surface-low {{ tone }}">{{ icon(icon_name, cls="size-6") }}</span>
-  <div class="flex flex-col"><span class="font-headline text-headline-lg tnum {{ tone }}">{{ value }}</span><span class="eyebrow">{{ label }}</span></div>
+{% macro metric(value, label, kind="neutral", icon_name="info", note=None) -%}
+<div class="stat">
+  <span class="stat-icon tone-{{ kind }}">{{ icon(icon_name) }}</span>
+  <span class="stat-value">{{ value }}</span>
+  <span class="stat-label">{{ label }}</span>
+  {% if note %}<span class="stat-note">{{ note }}</span>{% endif %}
 </div>
 {%- endmacro %}
 
 {% macro code_badge(text, kind="info") -%}<span class="badge badge-{{ kind }}">{{ text }}</span>{%- endmacro %}
 
 {% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">{%- endmacro %}
+
+{# A progress ring for the hero card: pct 0-100, a big value and a caption inside. #}
+{% macro ring(pct, big, small, label) -%}
+<div class="progress-ring" role="img" aria-label="{{ label }}">
+  <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="10"/>{% if pct > 0 %}<circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ pct }} 100"/>{% endif %}</svg>
+  <span class="flex flex-col items-center leading-tight"><span class="font-headline text-headline-xl tnum">{{ big }}</span><span class="text-label-md">{{ small }}</span></span>
+</div>
+{%- endmacro %}

@@ -1,6 +1,7 @@
 """Keeping the master clock honest across restarts and logging clock jumps."""
 
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from exam_core.timer import MasterClock
@@ -18,11 +19,15 @@ async def load_floor(db: Database) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
-async def start_clock(db: Database, tick: timedelta) -> MasterClock:
+async def start_clock(
+    db: Database, tick: timedelta, wall: Callable[[], datetime] | None = None
+) -> MasterClock:
     """Never start earlier than the last recorded moment plus one heartbeat (the most time that
-    can have passed unrecorded), so a clock set back before a restart gives no extra time."""
+    can have passed unrecorded), so a clock set back before a restart gives no extra time.
+    `wall` replaces the system clock (tests)."""
     floor = await load_floor(db)
-    clock = MasterClock(floor=floor + tick if floor else None)
+    floor = floor + tick if floor else None
+    clock = MasterClock(wall=wall, floor=floor) if wall else MasterClock(floor=floor)
     if clock.started_behind_floor:
         logger.warning("clock.behind_floor", extra={"floor": floor.isoformat() if floor else None})
         async with db.writer() as session, session.begin():

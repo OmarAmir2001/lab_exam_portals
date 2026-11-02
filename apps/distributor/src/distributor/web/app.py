@@ -153,6 +153,7 @@ def create_web_app(settings: Settings) -> FastAPI:
 
     templates.env.filters["local"] = local
     templates.env.globals["timezone_name"] = settings.TIMEZONE
+    templates.env.globals["now"] = lambda: datetime.now(UTC)
 
     @app.exception_handler(LoginRequired)
     async def _login(request: Request, exc: LoginRequired) -> Response:

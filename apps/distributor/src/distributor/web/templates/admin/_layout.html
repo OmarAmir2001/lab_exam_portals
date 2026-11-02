@@ -1,16 +1,11 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, alert with context %}
-{% set TABS = [("overview", "/admin", "Overview", "monitor"), ("users", "/admin/users", "People", "group"), ("subjects", "/admin/subjects", "Subjects", "menu_book"), ("labs", "/admin/labs", "Labs", "lab_profile"), ("exams", "/admin/exams", "Exams", "quiz"), ("engine", "/admin/engine", "Exam engine", "upload_file"), ("audit", "/admin/audit", "Audit log", "history"), ("settings", "/admin/settings", "Settings", "settings")] %}
+{# Admin sections are in the sidebar (base.html); pages fill heading and content. #}
 {% block band %}
-<section class="border-b border-border bg-surface-container" aria-labelledby="page-h">
-  <div class="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-md px-gutter py-sm">
-    <div class="flex flex-col gap-xs">
-      <span class="eyebrow">Admin console</span>
-      <h1 id="page-h" class="page-title">{% block heading %}{% endblock %}</h1>
-    </div>
-    <nav aria-label="Admin sections" class="flex flex-wrap items-center gap-xs">
-      {% for key, href, label, ic in TABS %}<a class="nav-link inline-flex items-center gap-xs" href="{{ href }}" {% if tab == key %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}</a>{% endfor %}
-    </nav>
+<section class="page-head" aria-labelledby="page-h">
+  <div class="flex flex-col gap-xs">
+    <span class="eyebrow">Admin console</span>
+    <h1 id="page-h" class="font-headline text-headline-xl text-on-surface">{% block heading %}{% endblock %}</h1>
   </div>
 </section>
 {% endblock %}

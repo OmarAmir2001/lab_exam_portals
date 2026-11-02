@@ -171,7 +171,9 @@ async def test_restart_mid_wave_loses_nothing_and_clock_set_back_gives_nothing(e
     await env.runtime.db.close()
     env.clock.wall_value -= timedelta(minutes=10)
     db = open_database(env.settings.sqlite_path)
-    floor_clock = await start_clock(db, timedelta(seconds=env.settings.TICK_SECONDS))
+    floor_clock = await start_clock(
+        db, timedelta(seconds=env.settings.TICK_SECONDS), wall=env.clock.wall
+    )
     await db.close()
     assert floor_clock.started_behind_floor
     floor = floor_clock.now()

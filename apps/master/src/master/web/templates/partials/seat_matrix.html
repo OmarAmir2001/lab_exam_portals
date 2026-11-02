@@ -1,15 +1,8 @@
-{# One wave's seat matrix (refreshes itself every 5 s; never contains forms). Context: w. #}
+{# One wave's seat matrix (refreshes itself every 5 s; never contains forms). Context: w, oob
+   (true on a live refresh: the counts ride along out-of-band). #}
 {% from "_ui.html" import icon, person_badge, clock %}
 {% set people = w.people %}
-<div class="flex flex-wrap items-center gap-xs font-label text-label-md text-on-surface-variant" aria-label="Wave summary">
-  <span class="badge badge-neutral">{{ w.roster|length }} on the roster</span>
-  <span class="badge badge-neutral">{{ people|length }} checked in</span>
-  <span class="badge badge-info">{{ people|selectattr("state", "equalto", "started")|list|length }} writing</span>
-  <span class="badge badge-ok">{{ people|selectattr("state", "equalto", "submitted")|list|length }} submitted</span>
-  <span class="badge badge-danger">{{ people|selectattr("state", "equalto", "locked_by_timeout")|list|length }} locked by time</span>
-  <span class="badge badge-neutral">{{ w.absent|length }} not here yet</span>
-</div>
-<ul class="mt-sm grid grid-cols-2 gap-sm sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" aria-label="Seats">
+<ul class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-sm" aria-label="Seats">
   {% for s in w.seats %}
   {% set p = s.person %}
   {% set o = s.other_wave %}
@@ -39,3 +32,4 @@
   </li>
   {% endfor %}
 </ul>
+{% if oob %}{% include "partials/wave_stats.html" %}{% include "partials/wave_ring.html" %}{% endif %}

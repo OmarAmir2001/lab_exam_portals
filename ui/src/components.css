@@ -91,13 +91,13 @@
   /* ---- panels ---- */
   .card {
     /* min-w-0: a wide table inside scrolls in its own box instead of widening the page */
-    @apply min-w-0 rounded-lg border border-border bg-surface-lowest p-md shadow-panel;
+    @apply min-w-0 rounded-xl border border-border bg-surface-lowest p-md shadow-panel;
   }
   .table-scroll {
     @apply overflow-x-auto;
   }
   .card-header {
-    @apply -mx-md -mt-md mb-md flex flex-wrap items-center justify-between gap-sm rounded-t-lg border-b border-border bg-surface-low px-md py-sm;
+    @apply -mx-md -mt-md mb-md flex flex-wrap items-center justify-between gap-sm rounded-t-xl border-b border-border bg-surface-low px-md py-sm;
   }
   .panel-low {
     @apply rounded-lg bg-surface-low p-md;
@@ -109,7 +109,7 @@
     @apply font-label text-label-sm text-on-surface-variant uppercase;
   }
   .page-title {
-    @apply font-headline text-headline-lg text-on-surface;
+    @apply font-headline text-headline-xl text-on-surface;
   }
 
   /* ---- badges (rectangular) and live-status pills (round, with a dot) ---- */
@@ -333,6 +333,123 @@
   }
   .progress-100 {
     width: 100%;
+  }
+
+  /* ---- app shell: a sidebar beside the page on wide screens; on small screens the sidebar is
+     a top bar whose links scroll sideways in their own row ---- */
+  .app-shell {
+    @apply min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)];
+  }
+  /* the sidebar's white column and its edge run the full height of a long page */
+  @media (width >= 64rem) {
+    .app-shell {
+      background: linear-gradient(
+        to right,
+        var(--color-surface-lowest) 16rem,
+        var(--color-border) 16rem calc(16rem + 1px),
+        transparent calc(16rem + 1px)
+      );
+    }
+  }
+  .sidebar {
+    @apply sticky top-0 z-40 flex flex-col gap-sm border-b border-border bg-surface-lowest px-gutter py-sm shadow-bar lg:h-dvh lg:gap-lg lg:overflow-y-auto lg:border-e lg:border-b-0 lg:px-md lg:py-lg lg:shadow-none;
+  }
+  .side-nav {
+    @apply -mx-gutter flex gap-xs overflow-x-auto px-gutter pb-xs lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0;
+  }
+  .side-group {
+    @apply hidden px-sm pt-md pb-xs font-label text-label-md text-on-surface-variant first:pt-0 lg:block;
+  }
+  .side-link {
+    @apply flex shrink-0 items-center gap-sm rounded-lg px-sm py-xs font-label text-label-lg font-medium whitespace-nowrap text-on-surface-variant hover:bg-surface-low hover:text-on-surface lg:py-sm;
+  }
+  .side-link .icon {
+    @apply size-5;
+  }
+  .side-link[aria-current="page"] {
+    @apply bg-primary-fixed font-semibold text-primary hover:bg-primary-fixed;
+  }
+  .side-user {
+    @apply mt-auto hidden items-center gap-sm rounded-xl bg-surface-low p-sm lg:flex;
+  }
+  .avatar {
+    @apply flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-container font-headline text-label-lg text-on-primary;
+  }
+  .page {
+    @apply mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-lg px-gutter py-lg lg:px-xl;
+  }
+  .page-head {
+    @apply flex flex-wrap items-end justify-between gap-md;
+  }
+  .page-date {
+    @apply text-body-sm text-on-surface-variant tnum;
+  }
+
+  /* ---- the "next step" hero: what to do now, with its one action ---- */
+  .hero {
+    @apply flex flex-col gap-lg rounded-xl bg-primary-container p-lg text-on-primary md:flex-row md:items-center md:justify-between md:p-xl;
+  }
+  .hero-kicker {
+    @apply inline-flex w-fit items-center gap-xs rounded-full bg-white/15 px-sm py-0.5 font-label text-label-md font-semibold;
+  }
+  .hero-title {
+    @apply font-headline text-headline-xl;
+  }
+  .hero-body {
+    @apply max-w-[46rem] text-body-md text-white/90;
+  }
+  .hero a:not(.btn) {
+    @apply underline underline-offset-2;
+  }
+  .btn-on-hero {
+    @apply bg-white text-primary-container hover:bg-primary-fixed;
+  }
+  .btn-on-hero-quiet {
+    @apply border border-white/50 text-on-primary hover:bg-white/10;
+  }
+  .hero .input {
+    @apply border-white/60 text-ink;
+  }
+  .hero .help {
+    @apply text-white/85;
+  }
+  .progress-ring {
+    @apply relative flex size-36 shrink-0 items-center justify-center;
+  }
+  .progress-ring svg {
+    @apply absolute inset-0 size-full -rotate-90;
+  }
+
+  /* ---- stat cards: icon, number, what it counts, one line of context ---- */
+  .stat {
+    @apply flex min-w-0 flex-col gap-xs rounded-xl border border-border bg-surface-lowest p-lg shadow-panel;
+  }
+  .stat-icon {
+    @apply mb-sm flex size-10 items-center justify-center rounded-lg;
+  }
+  .stat-icon .icon {
+    @apply size-5;
+  }
+  .stat-value {
+    @apply font-headline text-headline-xl text-ink tnum;
+  }
+  .stat-label {
+    @apply font-label text-label-lg text-on-surface;
+  }
+  .stat-note {
+    @apply text-body-sm text-on-surface-variant;
+  }
+  .tone-neutral {
+    @apply bg-primary-fixed text-primary-container;
+  }
+  .tone-ok {
+    @apply bg-ok-bg text-ok;
+  }
+  .tone-warn {
+    @apply bg-warn-bg text-warn;
+  }
+  .tone-danger {
+    @apply bg-danger-bg text-danger;
   }
 
   /* ---- app chrome ---- */
