@@ -1,0 +1,32 @@
+// Alloy: reads the services' JSON log files and sends them to Loki (docs/MONITORING.md).
+// Run each service with *_LOG_FORMAT=json and its stderr appended to MOMTAHAN_LOG_DIR/<name>.log.
+
+local.file_match "momtahan" {
+  path_targets = [{"__path__" = sys.env("MOMTAHAN_LOG_DIR") + "/*.log"}]
+}
+
+loki.source.file "momtahan" {
+  targets    = local.file_match.momtahan.targets
+  forward_to = [loki.process.momtahan.receiver]
+}
+
+loki.process "momtahan" {
+  stage.json {
+    expressions = {level = "level", service = "service", ts = "ts"}
+  }
+  // two small labels; everything else stays in the line (query it with | json)
+  stage.labels {
+    values = {level = "", service = ""}
+  }
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}

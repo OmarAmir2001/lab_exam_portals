@@ -1,0 +1,33 @@
+# Momtahan: what Prometheus scrapes (docs/MONITORING.md). Paths are relative to this file.
+# Every target listens on 127.0.0.1 and answers only its bearer token (../secrets/).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: distributor-web
+    authorization:
+      type: Bearer
+      credentials_file: ../secrets/metrics_token
+    static_configs:
+      - targets: ["127.0.0.1:9101"]
+
+  - job_name: distributor-sync
+    authorization:
+      type: Bearer
+      credentials_file: ../secrets/metrics_token
+    static_configs:
+      - targets: ["127.0.0.1:9102"]
+
+  # Lab masters are closed to the outside (brief §4): this job is for a scraper on the master's
+  # own machine, or for the load test, which writes masters/*.yml (target + a `lab` label).
+  - job_name: lab-master
+    scrape_interval: 5s
+    authorization:
+      type: Bearer
+      credentials_file: ../secrets/master_metrics_token
+    file_sd_configs:
+      - files: ["masters/*.yml"]

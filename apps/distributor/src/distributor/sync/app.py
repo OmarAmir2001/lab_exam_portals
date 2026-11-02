@@ -18,6 +18,7 @@ from distributor.controllers.results import ResultsController
 from distributor.controllers.sync import SyncController
 from distributor.db import open_database
 from distributor.keys import load_distributor_keys
+from distributor.metrics import HttpMetrics
 from distributor.settings import Settings
 from distributor.signals import Signal, SignalError
 from distributor.web import health
@@ -182,6 +183,7 @@ def create_sync_app(settings: Settings) -> FastAPI:
         if settings.DISTRIBUTOR_KEYS_PATH is not None
         else None
     )
+    app.add_middleware(HttpMetrics)
     app.include_router(health.router)
     app.include_router(router)
 

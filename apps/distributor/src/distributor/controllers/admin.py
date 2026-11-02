@@ -165,7 +165,7 @@ def _upcoming(
     return sorted(out, key=lambda u: u.starts)
 
 
-def _waves_now(
+def waves_now_counts(
     active: list[tuple[t.Exam, str, str]],
     facts: dict[str, tuple[int, int, datetime | None, list[str]]],
     now: datetime,
@@ -224,7 +224,7 @@ class AdminController:
             audit=audit,
             attention=_attention(active, facts, labs, now),
             upcoming=_upcoming(active, facts, now),
-            waves_now=_waves_now(active, facts, now),
+            waves_now=waves_now_counts(active, facts, now),
         )
 
     # ---- people -----------------------------------------------------------------------------

@@ -15,6 +15,7 @@ dependencies = [
     "python-multipart>=0.0.32",
     "pydantic-settings>=2.16.1",
     "httpx>=0.28.1",  # the roster API client
+    "prometheus-client>=0.26.0",
 ]
 
 [project.scripts]

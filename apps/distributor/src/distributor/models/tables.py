@@ -222,6 +222,8 @@ class Lab(Base):
     out_of_service_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pending_pcs: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pcs_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # the master's latest accepted signed request (monitoring: a lab that has gone quiet)
+    last_contact_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Removed by the coordinator after it had exams: kept for their history and results, but
     # offered for no new exam and its master can't sync. (A never-used lab is deleted instead.)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

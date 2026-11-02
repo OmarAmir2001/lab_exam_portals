@@ -194,6 +194,12 @@ class LoginFailureRepo(_Repo):
         )
         return int(by_user or 0), int(by_ip or 0)
 
+    async def total_since(self, since: datetime) -> int:
+        count = await self.session.scalar(
+            select(func.count()).select_from(t.LoginFailure).where(t.LoginFailure.at >= since)
+        )
+        return int(count or 0)
+
 
 class SubjectRepo(_Repo):
     async def create(self, code: str, title: str, chapters: Sequence[int]) -> t.Subject:
@@ -475,6 +481,11 @@ class LabRepo(_Repo):
 
     async def get(self, lab_id: str) -> t.Lab | None:
         return await self.session.get(t.Lab, lab_id)
+
+    async def touch_contact(self, lab_id: str, now: datetime) -> None:
+        await self.session.execute(
+            update(t.Lab).where(t.Lab.id == lab_id).values(last_contact_at=now)
+        )
 
     async def active_enrollment(self, lab_id: str) -> t.LabEnrollment | None:
         stmt = select(t.LabEnrollment).where(

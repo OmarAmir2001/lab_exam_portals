@@ -7,8 +7,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from exam_core.ids import LabId
+from exam_core.logs import LogFormat
 from exam_core.wavecode import KdfParams
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
@@ -102,6 +103,15 @@ class Settings(DatabaseSettings):
     BACKUP_EVERY_MINUTES: int = Field(5, ge=0, le=120)  # while a wave runs; 0 = off
     BACKUP_KEEP: int = Field(48, ge=1, le=1000)  # newest automatic copies kept
 
+    # --- monitoring (docs/MONITORING.md) --------------------------------------------------
+    LOG_FORMAT: LogFormat = LogFormat.TEXT  # json: one object per line, for a log collector
+    # Prometheus listener; off unless the port is set. Keep METRICS_HOST on 127.0.0.1 (a
+    # scraper on this machine): never the students' interface.
+    METRICS_HOST: str = "127.0.0.1"
+    METRICS_PORT: int | None = Field(None, gt=0, lt=65536)
+    METRICS_TOKEN: SecretStr | None = Field(None, min_length=32)
+    METRICS_REFRESH_SECONDS: float = Field(10, ge=1, le=600)
+
     model_config = _ENV
 
     @field_validator("TIMEZONE")
@@ -117,6 +127,12 @@ class Settings(DatabaseSettings):
     @property
     def backup_dir(self) -> Path:
         return self.BACKUP_DIR or self.DATA_DIR / "backups"
+
+    @model_validator(mode="after")
+    def _metrics_need_a_token(self) -> "Settings":
+        if self.METRICS_PORT is not None and self.METRICS_TOKEN is None:
+            raise ValueError("MASTER_METRICS_PORT needs MASTER_METRICS_TOKEN (32+ characters)")
+        return self
 
     _abs_paths = field_validator(
         "LAB_CONFIG_PATH",

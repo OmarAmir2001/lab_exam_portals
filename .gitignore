@@ -39,3 +39,7 @@ ui/src/fonts/
 ui/src/icons.svg
 apps/kiosk/src/api/schema.d.ts
 *.tsbuildinfo
+
+# Monitoring secrets and data (scripts/monitoring_secrets.py writes them)
+docker/monitoring/secrets/
+docker/monitoring/prometheus/masters/*.yml
