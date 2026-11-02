@@ -1,7 +1,7 @@
 # Momtahan user experience specification
 
 How every Momtahan screen must behave for the people who use it. The visual system (colours, type,
-components) is `notes/stitch_ui_design_interface/DESIGN.md`; this document is about **getting the
+components) is [`docs/design/DESIGN.md`](design/DESIGN.md); this document is about **getting the
 job done**: who does what, what each screen must show first, how errors, waiting and risky actions
 work. A screen is finished when it meets this spec and the checks in §9 pass.
 

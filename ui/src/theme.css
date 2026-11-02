@@ -1,7 +1,7 @@
 /*
  * Momtahan design tokens: the single source of truth for every screen (doctors' pages, admin
  * console, proctor screen, student kiosk). Values come from the owner's Stitch design
- * (notes/stitch_ui_design_interface/DESIGN.md). Change a value here, never in a template.
+ * (docs/design/DESIGN.md). Change a value here, never in a template.
  *
  * The colour namespace is reset first, so off-design colours do not exist as classes.
  */
