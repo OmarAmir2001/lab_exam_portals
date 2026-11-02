@@ -5,6 +5,7 @@ Origin check on every form, so a web page opened on that PC cannot drive the adm
 """
 
 import ipaddress
+import logging
 import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -19,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from master.actor import current_proctor as current_proctor_var
-from master.controllers.backup import backup_database
+from master.controllers.backup import BackupError, backup_database
 from master.controllers.exam import ExamService
 from master.controllers.pcs import PcService
 from master.controllers.proctors import ProctorService, ProctorSignedIn
@@ -32,6 +33,7 @@ from master.web.common import SecurityHeaders, get_runtime
 from master.web.messages import MESSAGES, event_text, message
 
 HERE = Path(__file__).parent
+logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(message=message, event_text=event_text)
 UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -516,7 +518,11 @@ async def sync_now(request: Request, runtime: Runtime = Depends(get_runtime)) ->
 @router.post("/backup", dependencies=[Depends(require_csrf)])
 async def backup(runtime: Runtime = Depends(get_runtime)) -> Response:
     now = runtime.clock.now()
-    path = await backup_database(runtime.db.path, runtime.settings.backup_dir, now)
+    try:
+        path = await backup_database(runtime.db.path, runtime.settings.backup_dir, now)
+    except BackupError:
+        logger.exception("backup.check_failed")
+        return _back(error=SignalError(Signal.BACKUP_FAILED), path="/system")
     async with runtime.db.writer() as session, session.begin():
         await EventRepo(session).record(now, EventKind.BACKUP, file=path.name)
     return _back(Signal.OK, path="/system")

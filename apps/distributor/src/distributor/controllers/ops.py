@@ -25,6 +25,13 @@ class LabHealth:
 
 
 @dataclass(frozen=True)
+class BackupStatus:
+    newest_archive: datetime | None
+    restore_test_at: datetime | None
+    restore_test_ok: bool | None
+
+
+@dataclass(frozen=True)
 class OpsSnapshot:
     taken_at: datetime
     labs: list[LabHealth]
@@ -33,6 +40,7 @@ class OpsSnapshot:
     # published exams whose window is open now: (waves planned, waves whose results arrived)
     waves_now: tuple[int, int]
     login_failures: int  # in the last LOGIN_FAILURE_WINDOW_MINUTES
+    backups: BackupStatus | None = None  # None when DISTRIBUTOR_BACKUP_DIR isn't set
 
 
 async def ops_snapshot(

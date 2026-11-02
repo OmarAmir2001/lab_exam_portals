@@ -23,6 +23,7 @@ from master.controllers.pcs import PcService
 from master.controllers.sync import DistributorClient, SyncWorker
 from master.db import open_database
 from master.lab_config import LabPcs
+from master.lock import LockHeld, exclusive
 from master.metrics import MASTER, metrics_app
 from master.runtime import Runtime, load_distributor_key, load_master_keys
 from master.settings import Settings, get_settings
@@ -180,4 +181,8 @@ async def run(settings: Settings) -> None:
 def main() -> None:
     settings = get_settings()
     configure_logging(settings.LOG_FORMAT, f"lab-master:{settings.LAB_ID}")
-    asyncio.run(run(settings))
+    try:
+        with exclusive(settings.DATA_DIR):  # one master per data folder; no restore under it
+            asyncio.run(run(settings))
+    except LockHeld as exc:
+        raise SystemExit(f"not started: {exc}") from exc

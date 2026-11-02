@@ -149,6 +149,26 @@ class OpsCollector(Collector):
         )
         failures.add_metric([], s.login_failures)
         yield failures
+        b = s.backups
+        if b is None:
+            return
+        if b.newest_archive is not None:
+            newest = GaugeMetricFamily(
+                "momtahan_backup_last_archive_timestamp_seconds", "Newest backup archive."
+            )
+            newest.add_metric([], b.newest_archive.timestamp())
+            yield newest
+        if b.restore_test_at is not None:
+            tested = GaugeMetricFamily(
+                "momtahan_backup_restore_test_timestamp_seconds", "Last restore test."
+            )
+            tested.add_metric([], b.restore_test_at.timestamp())
+            yield tested
+            ok = GaugeMetricFamily(
+                "momtahan_backup_restore_test_ok", "1 if the last restore test passed."
+            )
+            ok.add_metric([], 1 if b.restore_test_ok else 0)
+            yield ok
 
 
 OPS = OpsCollector()

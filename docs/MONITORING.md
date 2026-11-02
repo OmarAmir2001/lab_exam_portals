@@ -24,6 +24,9 @@ to do when an alert fires. Backups are covered in [BACKUPS.md](BACKUPS.md).
   | LabMasterQuiet | an enrolled master hasn't synced for 30 min | normal during a wave (sync pauses); otherwise its link |
   | LabMasterNeverSynced | enrolled for an hour, never called in | master's `DISTRIBUTOR_URL`, certificate, firewall |
   | ResultsOverdue | an exam window ended and waves sent no results | proctor seals the wave and presses *Sync now* |
+  | BackupMissing | no backup archive for 26 hours | `distributor-admin backup`; the nightly timer ([BACKUPS.md](BACKUPS.md)) |
+  | RestoreTestFailed | the last restore test failed | `distributor-admin backup-test` by hand; read its error |
+  | RestoreTestOverdue | no restore test for 8 days | run the weekly restore test |
   | MasterClockDrift, MasterBackupStale, MasterResultsWaiting, AnswerSavesSlow | lab-master figures (only where a master is scraped) | see each alert's text |
 
 - **Logs** from every distributor service in Loki, kept 30 days; metrics kept 90 days.

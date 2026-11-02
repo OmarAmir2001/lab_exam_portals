@@ -332,7 +332,7 @@
       "gridPos": {
         "x": 20,
         "y": 1,
-        "w": 4,
+        "w": 2,
         "h": 4
       },
       "targets": [
@@ -386,6 +386,71 @@
     },
     {
       "id": 8,
+      "type": "stat",
+      "title": "Backup age (h)",
+      "description": "Hours since the newest encrypted backup archive. Red: over 48 h.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "momtahan-prometheus"
+      },
+      "gridPos": {
+        "x": 22,
+        "y": 1,
+        "w": 2,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "momtahan-prometheus"
+          },
+          "expr": "(time() - momtahan_backup_last_archive_timestamp_seconds) / 3600",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 26
+              },
+              {
+                "color": "red",
+                "value": 48
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 9,
       "type": "table",
       "title": "Labs",
       "description": "One row per lab: minutes since its master last synced, and the PCs it reports.",
@@ -516,7 +581,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "table",
       "title": "Overdue waves by exam",
       "description": "Published exams whose window ended and some waves never sent results. Ask the proctor to seal and sync.",
@@ -570,7 +635,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "row",
       "title": "Distributor health",
       "collapsed": false,
@@ -583,7 +648,7 @@
       "panels": []
     },
     {
-      "id": 11,
+      "id": 12,
       "type": "timeseries",
       "title": "Requests per second",
       "description": "",
@@ -636,7 +701,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "type": "timeseries",
       "title": "Server errors per second",
       "description": "Any line here deserves a look at the Logs panel.",
@@ -689,7 +754,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 14,
       "type": "timeseries",
       "title": "Slowest pages (95th percentile)",
       "description": "",
@@ -742,7 +807,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "timeseries",
       "title": "Memory",
       "description": "",
@@ -795,7 +860,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "row",
       "title": "Logs",
       "collapsed": false,
@@ -808,7 +873,7 @@
       "panels": []
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "logs",
       "title": "Warnings and errors",
       "description": "From the services' JSON logs (Loki). Click a line for its fields.",
@@ -840,7 +905,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "alertlist",
       "title": "Alerts firing",
       "gridPos": {

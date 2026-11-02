@@ -307,6 +307,17 @@ class OutboxRepo(_Repo):
     async def get(self, results_id: str) -> t.OutboxItem | None:
         return await self.session.get(t.OutboxItem, results_id)
 
+    async def mark_for_resend(self, since: datetime, now: datetime) -> int:
+        """Results sealed since `since` that the distributor acknowledged go out again (after
+        it was restored from an older backup). Its upload is idempotent: a file it still has
+        just gets its receipt back."""
+        result = await self.session.execute(
+            update(t.OutboxItem)
+            .where(t.OutboxItem.acknowledged_at.is_not(None), t.OutboxItem.created_at >= since)
+            .values(acknowledged_at=None, next_attempt_at=now, attempts=0, last_error=None)
+        )
+        return result.rowcount or 0
+
     async def all(self) -> list[t.OutboxItem]:
         stmt = select(t.OutboxItem).order_by(t.OutboxItem.created_at.desc())
         return list((await self.session.scalars(stmt)).all())
