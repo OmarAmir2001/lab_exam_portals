@@ -13,6 +13,7 @@ Context view follows the book's context diagram (chapter 8) and its later Contex
 | **Owner** | Omar Amir |
 | **Replaces** | the MVP brief (kept privately as background) |
 | **Diagrams** | `docs/architecture/diagrams/*.drawio`: edit in [draw.io](https://app.diagrams.net); the PNGs here are exports |
+| **PDF** | `docs/architecture/Momtahan-SDD.pdf` (rebuild: `uv run --with markdown --with playwright python scripts/build_sdd_pdf.py`) |
 
 **Changes in this version:** first issue; describes the system as built on `main`
 (commit after "README for new developers"), including monitoring, encrypted backups and the
