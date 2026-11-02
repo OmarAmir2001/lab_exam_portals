@@ -161,3 +161,16 @@ async def test_the_proctor_screen_says_which_day_it_is_in_local_time(env) -> Non
     later = await client.get("/schedule")
     assert "No waves today" in later.text and "Sun 01 Nov 2026" in later.text
     assert "wave 1" in (await client.get("/")).text  # the day badge: not today
+
+
+async def test_the_calendar_shows_this_labs_waves_by_week(env) -> None:
+    from master.controllers.packages import PackageImporter
+
+    from tests.master.conftest import T0, make_package, proctor_client
+
+    package_id = (await PackageImporter(env.runtime).import_package(make_package().data)).package_id
+    client = await proctor_client(env.runtime)
+    page = await client.get(f"/calendar?week={T0.date().isoformat()}")
+    assert page.status_code == 200
+    assert "CS101 Midterm" in page.text and f'href="/?w={package_id}:1"' in page.text
+    assert "Wave 2 · 1 students" in page.text  # the test roster's wave 2

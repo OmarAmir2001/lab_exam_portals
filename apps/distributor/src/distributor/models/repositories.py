@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -574,6 +574,39 @@ class NonceRepo(_Repo):
 
 
 class ExamRepo(_Repo):
+    async def calendar_waves(
+        self, since: datetime, until: datetime
+    ) -> list[tuple[t.ExamWave, t.Exam, bool]]:
+        """Waves planned in [since, until) (or, without a time, of exams opening then), of exams
+        neither cancelled nor archived, each with whether its results arrived."""
+        received = (
+            select(t.ResultsFile.results_id)
+            .where(
+                t.ResultsFile.exam_id == t.ExamWave.exam_id,
+                t.ResultsFile.lab_id == t.ExamWave.lab_id,
+                t.ResultsFile.wave == t.ExamWave.number,
+            )
+            .exists()
+        )
+        stmt = (
+            select(t.ExamWave, t.Exam, received)
+            .join(t.Exam, t.Exam.id == t.ExamWave.exam_id)
+            .where(
+                t.Exam.status != ExamStatus.CANCELLED,
+                t.Exam.archived_at.is_(None),
+                or_(
+                    and_(t.ExamWave.scheduled_start >= since, t.ExamWave.scheduled_start < until),
+                    and_(
+                        t.ExamWave.scheduled_start.is_(None),
+                        t.Exam.valid_from >= since,
+                        t.Exam.valid_from < until,
+                    ),
+                ),
+            )
+            .order_by(t.ExamWave.scheduled_start, t.ExamWave.lab_id, t.ExamWave.number)
+        )
+        return [(w, e, bool(r)) for w, e, r in (await self.session.execute(stmt)).all()]
+
     async def list_with_subjects(self, *, archived: bool = False) -> list[tuple[t.Exam, str, str]]:
         """Active exams, or (archived=True) only the archived ones."""
         stmt = (

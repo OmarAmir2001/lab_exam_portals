@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from exam_core.calendar import CalendarItem, build_week
 from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, status
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -354,6 +355,36 @@ def wave_days(exams: list[dict[str, Any]], zone: ZoneInfo, now: datetime) -> lis
     return days
 
 
+CALENDAR_STATE = {"scheduled": "planned", "open": "live", "closing": "live"}  # else "done"
+
+
+def calendar_items(exams: list[dict[str, Any]]) -> list[CalendarItem]:
+    """Each wave as a calendar block: its planned start (or when it opened, if it had no plan)
+    for the exam's duration; waves with neither are listed on the package's first day."""
+    items = []
+    for tone, e in enumerate(exams):
+        meta, package = e["meta"], e["package"]
+        planned = {w.number: w.scheduled_start for w in meta.waves}
+        length = timedelta(seconds=meta.duration_seconds)
+        for w in e["waves"]:
+            wave = w["wave"]
+            start = planned.get(wave.number) or wave.opened_at
+            items.append(
+                CalendarItem(
+                    key=f"{package.package_id}:{wave.number}",
+                    start=start or package.valid_from,
+                    end=(start or package.valid_from) + length,
+                    title=meta.exam_title,
+                    detail=f"Wave {wave.number} · {len(w['roster'])} students",
+                    href=f"/?w={package.package_id}:{wave.number}",
+                    tone=tone,
+                    state=CALENDAR_STATE.get(wave.state.value, "done"),
+                    timed=start is not None,
+                )
+            )
+    return items
+
+
 def select_wave(exams: list[dict[str, Any]], wanted: str | None) -> tuple[Any, Any] | None:
     """The wave the screen shows: the one asked for, else a running one, else the next one."""
     pairs = [(e, w) for e in exams for w in e["waves"]]
@@ -399,6 +430,25 @@ async def schedule(
     days = wave_days(ctx["exams"], runtime.settings.zone, runtime.clock.now())
     return templates.TemplateResponse(
         request, "schedule.html", {**ctx, "days": days, "done": done, "error": None}
+    )
+
+
+@router.get("/calendar")
+async def calendar(
+    request: Request, week: date | None = None, runtime: Runtime = Depends(get_runtime)
+) -> Response:
+    """This lab's waves on a week calendar."""
+    ctx = await _context(request, runtime)
+    now = runtime.clock.now()
+    zone = runtime.settings.zone
+    plan = build_week(
+        calendar_items(ctx["exams"]),
+        anchor=week or now.astimezone(zone).date(),
+        zone=zone,
+        now=now,
+    )
+    return templates.TemplateResponse(
+        request, "calendar.html", {**ctx, "week": plan, "done": None, "error": None}
     )
 
 
