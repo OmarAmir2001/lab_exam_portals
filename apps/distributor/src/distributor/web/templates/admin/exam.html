@@ -78,7 +78,7 @@
     {% else %}
       <p class="help mt-sm">{{ icon("lock") }} The labs can't change after the exam is published.</p>
     {% endif %}
-    <p class="help mt-sm">Without a wave column, students are put into waves by student ID, filling each lab's seats. Importing again keeps codes already handed out.</p>
+    <p class="help mt-sm">Columns: <span class="font-mono">student_id</span>, <span class="font-mono">name</span>, optional <span class="font-mono">wave</span> and <span class="font-mono">password</span>. Without a wave column, students are put into waves by student ID, filling each lab's working PCs. Without a password, Momtahan generates one. Importing again keeps codes and passwords already handed out.</p>
   </section>
 
   <aside class="flex flex-col gap-md lg:col-span-4">
@@ -93,6 +93,12 @@
       {% if exam.status.value == "published" %}{{ alert("ok", "Published: each lab master downloads its package on its next sync.") }}{% endif %}
       <p class="help">Each lab gets its own sealed package and question pool. Wave codes are not in the packages.</p>
       <form method="post" action="/admin/exams/{{ exam.id }}/wave-codes" class="border-t border-border pt-sm">{{ csrf() }}<button class="btn btn-secondary w-full" type="submit">{{ icon("key") }}Show wave codes (logged)</button></form>
+    </section>
+    <section class="card flex flex-col gap-sm" aria-labelledby="pw-h">
+      <h2 id="pw-h" class="section-title flex items-center gap-xs">{{ icon("person") }}Student passwords</h2>
+      <p class="text-body-sm">Students sign in at any free PC with their student ID and this exam's password; the PC they sit at becomes their seat.</p>
+      <p class="help">Passwords that came with the roster (a <span class="font-mono">password</span> column, or the roster source) are used as they are and never stored readable. Everyone else gets a new one for this exam. Hand each student only their own.</p>
+      <form method="post" action="/admin/exams/{{ exam.id }}/passwords">{{ csrf() }}<button class="btn btn-secondary w-full" type="submit">{{ icon("download") }}Download passwords (CSV, logged)</button></form>
     </section>
     <section class="card" aria-labelledby="res-h">
       <h2 id="res-h" class="section-title mb-sm">Results received</h2>

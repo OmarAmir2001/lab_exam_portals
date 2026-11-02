@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from master.enums import (
     RUNNING_WAVE_STATES,
     EventKind,
     PackageState,
+    PcStatus,
     SessionState,
     WaveState,
 )
@@ -142,6 +143,46 @@ class RosterRepo(_Repo):
         self.session.add_all(rows)
         await self.session.flush()
 
+    async def sign_in_candidates(self, student_id: str) -> list[t.RosterEntry]:
+        """This student's places, with a password, in the packages ready on this master."""
+        stmt = (
+            select(t.RosterEntry)
+            .join(t.Package, t.Package.package_id == t.RosterEntry.package_id)
+            .where(
+                t.RosterEntry.student_id == student_id,
+                t.RosterEntry.password_hash.is_not(None),
+                t.Package.state == PackageState.READY,
+            )
+            .order_by(t.Package.valid_from)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+
+class SignInFailureRepo(_Repo):
+    async def add(self, at: datetime, seat: int, student_id: str | None) -> None:
+        self.session.add(t.SignInFailure(at=at, seat=seat, student_id=student_id))
+        await self.session.flush()
+
+    async def since(self, since: datetime, *, seat: int, student_id: str | None) -> tuple[int, int]:
+        """Recent failures (for this student, at this PC)."""
+        recent = t.SignInFailure.at >= since
+        at_pc = await self.session.scalar(
+            select(func.count())
+            .select_from(t.SignInFailure)
+            .where(recent, t.SignInFailure.seat == seat)
+        )
+        by_student = 0
+        if student_id is not None:
+            by_student = await self.session.scalar(
+                select(func.count())
+                .select_from(t.SignInFailure)
+                .where(recent, t.SignInFailure.student_id == student_id)
+            )
+        return int(by_student or 0), int(at_pc or 0)
+
+    async def purge_before(self, before: datetime) -> None:
+        await self.session.execute(delete(t.SignInFailure).where(t.SignInFailure.at < before))
+
 
 class SessionRepo(_Repo):
     async def by_student(self, package_id: str, student_id: str) -> t.ExamSession | None:
@@ -169,6 +210,14 @@ class SessionRepo(_Repo):
             .limit(1)
         )
         return await self.session.scalar(stmt)
+
+    async def active_at_seat(self, seat: int) -> t.ExamSession | None:
+        """A student checked in or writing at this seat (any exam), if any."""
+        stmt = select(t.ExamSession).where(
+            t.ExamSession.seat == seat,
+            t.ExamSession.state.in_([s.value for s in ACTIVE_SESSION_STATES]),
+        )
+        return await self.session.scalar(stmt.limit(1))
 
     async def active_seats(self, package_id: str, wave: int) -> set[int]:
         stmt = select(t.ExamSession.seat).where(
@@ -257,6 +306,34 @@ class OutboxRepo(_Repo):
     async def all(self) -> list[t.OutboxItem]:
         stmt = select(t.OutboxItem).order_by(t.OutboxItem.created_at.desc())
         return list((await self.session.scalars(stmt)).all())
+
+
+class PcRepo(_Repo):
+    async def all(self) -> list[t.Pc]:
+        return list(
+            (await self.session.scalars(select(t.Pc).order_by(t.Pc.seat, t.Pc.address))).all()
+        )
+
+    async def get(self, address: str) -> t.Pc | None:
+        return await self.session.get(t.Pc, address)
+
+    async def by_seat(self, seat: int) -> t.Pc | None:
+        return await self.session.scalar(select(t.Pc).where(t.Pc.seat == seat))
+
+    async def add_pending(self, address: str, now: datetime) -> bool:
+        """Record a newly seen PC (idempotent); True if it was new."""
+        result = await self.session.execute(
+            sqlite_insert(t.Pc)
+            .values(
+                address=address,
+                seat=None,
+                status=PcStatus.PENDING.value,
+                first_seen=now,
+                changed_at=now,
+            )
+            .on_conflict_do_nothing()
+        )
+        return result.rowcount == 1
 
 
 class ImageRepo(_Repo):

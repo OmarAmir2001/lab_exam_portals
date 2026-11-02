@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from master.enums import PackageState, SessionState, WaveState
+from master.enums import PackageState, PcStatus, SessionState, WaveState
 from master.models.types import EnumText, Flag, JsonText, UtcDateTime
 
 STRICT = {"sqlite_strict": True}
@@ -94,10 +94,30 @@ class RosterEntry(Base):
     name: Mapped[str] = mapped_column(Text)
     wave: Mapped[int] = mapped_column(Integer)
     added_at_desk: Mapped[bool] = mapped_column(Flag, default=False)
+    # Argon2id of the student's exam password (exam_core.student_auth); None: the proctor
+    # checks this student in.
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     __table_args__ = (
         ForeignKeyConstraint(
             ["package_id", "wave"], ["waves.package_id", "waves.number"], ondelete="CASCADE"
         ),
+        Index("ix_roster_student", "student_id"),
+        STRICT,
+    )
+
+
+class SignInFailure(Base):
+    """A wrong ID or password typed at a PC; recent ones lock that student and that PC out for a
+    while. Never holds what was typed as the password."""
+
+    __tablename__ = "sign_in_failures"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime)
+    seat: Mapped[int] = mapped_column(Integer)
+    student_id: Mapped[str | None] = mapped_column(Text, nullable=True)  # None: not a valid ID
+    __table_args__ = (
+        Index("ix_sign_in_failures_student", "student_id", "at"),
+        Index("ix_sign_in_failures_seat", "seat", "at"),
         STRICT,
     )
 
@@ -192,6 +212,24 @@ class Event(Base):
     wave: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[dict[str, Any]] = mapped_column(JsonText, default=dict)
     __table_args__ = (Index("ix_events_wave", "package_id", "wave"), STRICT)
+
+
+class Pc(Base):
+    """The lab's PCs, known by address. A PC on the lab network shows up as pending; the
+    proctor or IT approves it with a seat number. No hand-edited file."""
+
+    __tablename__ = "pcs"
+    address: Mapped[str] = mapped_column(Text, primary_key=True)
+    seat: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)
+    status: Mapped[PcStatus] = mapped_column(EnumText(PcStatus))
+    first_seen: Mapped[datetime] = mapped_column(UtcDateTime)
+    changed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    __table_args__ = (
+        CheckConstraint(_in("status", PcStatus), name="ck_pcs_status"),
+        CheckConstraint("seat IS NULL OR seat >= 1", name="ck_pcs_seat"),
+        CheckConstraint("status <> 'active' OR seat IS NOT NULL", name="ck_pcs_active_has_seat"),
+        STRICT,
+    )
 
 
 class Image(Base):

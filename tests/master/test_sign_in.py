@@ -1,0 +1,86 @@
+"""Students sign in at any approved PC with their ID and exam password (no proctor typing)."""
+
+import pytest
+from master.controllers.exam import ExamService
+from master.controllers.packages import PackageImporter
+from master.web.portal_app import create_portal_app
+
+from tests.master.conftest import PASSWORDS, SEAT_ADDRESSES, client_for, make_package
+
+
+@pytest.fixture
+async def wave_open(env):
+    sealed = make_package()
+    package_id = (await PackageImporter(env.runtime).import_package(sealed.data)).package_id
+    await ExamService(env.runtime).open_wave(package_id, 1, sealed.codes[1])
+    return package_id, sealed
+
+
+def _pc(env, seat: int):
+    return client_for(create_portal_app(env.runtime), SEAT_ADDRESSES[seat])
+
+
+async def _sign_in(env, seat: int, student_id: str, password: str):
+    response = await _pc(env, seat).post(
+        "/api/portal/sign-in", json={"student_id": student_id, "password": password}
+    )
+    return response.status_code, response.json()
+
+
+async def test_a_student_signs_in_at_any_free_pc_and_that_pc_is_their_seat(env, wave_open) -> None:
+    code, status = await _sign_in(env, 3, "s1", "abcd efgh")  # forgiving to type
+    assert code == 200
+    assert (status["state"], status["student_id"], status["seat"]) == ("checked_in", "s1", 3)
+    started = await _pc(env, 3).post("/api/portal/start")
+    assert started.json()["state"] == "started"
+
+
+async def test_a_provided_password_must_match_exactly(env, wave_open) -> None:
+    assert (await _sign_in(env, 1, "s2", "sun-flower 7"))[0] == 401
+    assert (await _sign_in(env, 1, "s2", PASSWORDS["s2"]))[0] == 200
+
+
+async def test_wrong_password_unknown_id_and_bad_id_look_the_same(env, wave_open) -> None:
+    for student_id, password in (("s1", "nope"), ("nobody", "x"), ("<script>", "x"), ("s1", "")):
+        code, body = await _sign_in(env, 1, student_id, password)
+        assert (code, body) == (401, {"signal": "wrong_credentials"}), student_id
+
+
+async def test_one_student_one_pc(env, wave_open) -> None:
+    assert (await _sign_in(env, 1, "s1", PASSWORDS["s1"]))[0] == 200
+    again = await _sign_in(env, 1, "s1", PASSWORDS["s1"])  # a double click: same answer
+    assert again[0] == 200 and again[1]["seat"] == 1
+    code, body = await _sign_in(env, 2, "s1", PASSWORDS["s1"])  # same student, another PC
+    assert (code, body["signal"]) == (409, "already_signed_in")
+    code, body = await _sign_in(env, 1, "s2", PASSWORDS["s2"])  # someone else, a taken PC
+    assert (code, body["signal"]) == (409, "seat_taken")
+
+
+async def test_wave_not_open_is_told_only_after_the_right_password(env, wave_open) -> None:
+    assert await _sign_in(env, 1, "s4", "WRONG-PASS") == (401, {"signal": "wrong_credentials"})
+    code, body = await _sign_in(env, 1, "s4", PASSWORDS["s4"])  # wave 2 isn't open
+    assert (code, body["signal"]) == (409, "wave_not_open")
+
+
+async def test_without_a_password_the_proctor_checks_the_student_in(env, wave_open) -> None:
+    code, body = await _sign_in(env, 1, "s3", "anything")
+    assert (code, body["signal"]) == (401, "wrong_credentials")  # same answer as a wrong one
+    package_id, _ = wave_open
+    await ExamService(env.runtime).check_in(package_id, "s3", 1)
+    assert (await _pc(env, 1).get("/api/portal/status")).json()["student_id"] == "s3"
+
+
+async def test_guessing_is_stopped_and_the_proctor_can_still_check_in(env, wave_open) -> None:
+    for _ in range(env.settings.SIGN_IN_MAX_FAILURES):
+        await _sign_in(env, 1, "s1", "guess")
+    code, body = await _sign_in(env, 2, "s1", PASSWORDS["s1"])  # even the right one, for now
+    assert (code, body["signal"]) == (429, "too_many_attempts")
+    env.clock.advance(env.settings.SIGN_IN_LOCK_MINUTES * 60 + 1)
+    assert (await _sign_in(env, 2, "s1", PASSWORDS["s1"]))[0] == 200
+
+    for i in range(env.settings.SIGN_IN_MAX_FAILURES_PER_PC):  # one PC trying many IDs
+        await _sign_in(env, 3, f"zz{i}", "guess")
+    code, body = await _sign_in(env, 3, "s2", PASSWORDS["s2"])
+    assert (code, body["signal"]) == (429, "too_many_attempts")
+    package_id, _ = wave_open
+    await ExamService(env.runtime).check_in(package_id, "s2", 3)  # the proctor overrides

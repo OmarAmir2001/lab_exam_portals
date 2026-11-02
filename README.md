@@ -104,7 +104,8 @@ To add a question type, write one module like `questions/true_false.py` and regi
 
 ## Simulated students (`exam-tools simulate-students`)
 
-Many student PCs writing at once against a real master, each from its own address in `lab.yaml`
+Many student PCs writing at once against a real master, each from its own address (from a
+`lab.yaml`-style seat list)
 (open the wave and check students in first). Each behaves like the kiosk, including replayed and
 duplicate writes; some can walk away without submitting (`--abandon N`). Prints a per-seat table
 and fails if any PC hit a problem.

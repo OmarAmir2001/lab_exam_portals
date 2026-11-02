@@ -38,3 +38,4 @@ apps/master/src/master/web/kiosk/
 ui/src/fonts/
 ui/src/icons.svg
 apps/kiosk/src/api/schema.d.ts
+*.tsbuildinfo

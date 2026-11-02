@@ -17,7 +17,7 @@ No single layer is enough; a student at a PC they control can defeat any browser
 3. **Each PC in exam mode** blocks all outbound traffic except to the master, and USB storage.
 4. **The exam account** has no desktop: its only program is Edge in full-screen kiosk mode, which
    can open the master and nothing else.
-5. **Procedure:** proctors in the room, IDs checked at check-in, PCs wiped between waves.
+5. **Procedure:** proctors in the room, ID cards checked at the PCs, PCs wiped between waves.
 
 ## 1. The lab network (once, by lab IT)
 
@@ -30,7 +30,9 @@ No single layer is enough; a student at a PC they control can defeat any browser
   the admin port from any other address (`MASTER_ADMIN_ALLOWED_ADDRESSES`).
 - The **master alone** may reach the **distributor** on the institute network, outbound, on the
   sync port. It never needs to accept connections from there.
-- Print a **seat map**: each seat's label on the desk matches `lab.yaml` (seat number → PC address).
+- Set the master's **lab network** (`MASTER_PC_NETWORKS`), then open the exam screen once on each
+  PC and **approve** it on the proctor screen's **Lab PCs** page with the seat number on its desk
+  label. Mark broken PCs *out of service*.
 
 ## 2. Each lab PC (once, by lab IT)
 
@@ -71,8 +73,10 @@ install script.
 Sign every PC into the `exam` account. Each kiosk shows **Welcome, seat N**: check N matches the
 desk label.
 
-**Each wave:** the proctor opens the wave with its code, checks students in (ID card or scanner),
-and students press Start. Everything else is on the proctor screen; see the master README.
+**Each wave:** the proctor opens the wave with its code; students sign in at any free PC with their
+student ID and exam password and press Start. Proctors check ID cards at the PCs (the password
+proves who typed it only as well as students keep it to themselves) and check in by hand anyone
+who can't sign in. Everything else is on the proctor screen; see the master README.
 
 **Between waves** (each PC, as administrator), after the wave is closed:
 ```powershell
@@ -101,7 +105,8 @@ Invoke-Command -ComputerName (Get-Content .\lab-pcs.txt) -FilePath .\Reset-ExamP
   and boot only from the internal disk. Lock the cases if you can.
 - **Phones, smart watches, notes, a neighbour's screen:** only proctors stop these.
 - **A second device** on the lab network: network ports should be in the lab VLAN only, and the
-  master serves only the PC addresses in `lab.yaml` (any other address is refused).
+  master serves only PCs approved on its Lab PCs page (a new device waits for approval; anything
+  off the lab network is refused).
 - **Screen photos** with a phone: proctors.
 
 ## 5. Open question: Safe Exam Browser instead of our kiosk scripts?

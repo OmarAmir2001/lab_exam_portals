@@ -1,6 +1,7 @@
 """Labs and their enrollment (public keys checked in person)."""
 
 from datetime import UTC, datetime
+from enum import StrEnum
 
 from exam_core.ids import validate_lab_id
 from exam_core.keys import KeyRole, PublicKeyBundle, fingerprints_match
@@ -15,18 +16,34 @@ class LabError(ValueError):
     pass
 
 
+class RemoveOutcome(StrEnum):
+    DELETED = "deleted"
+    KEPT_FOR_HISTORY = "kept_for_history"
+
+
+NAME_MAX = 200
+
+
 class LabController:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def save_lab(self, lab_id: str, name: str, seat_count: int, actor: str) -> None:
+    async def save_lab(
+        self, lab_id: str, name: str, seat_count: int, actor: str, location: str = ""
+    ) -> None:
         validate_lab_id(lab_id)
         if seat_count < 1:
             raise LabError("a lab needs at least one seat")
+        location = location.strip()
+        if len(location) > NAME_MAX:
+            raise LabError("the location is too long")
         async with self.session.begin():
-            await LabRepo(self.session).upsert(lab_id, name.strip() or lab_id, seat_count)
+            existing = await LabRepo(self.session).get(lab_id)
+            if existing is not None and existing.removed_at is not None:
+                raise LabError(f"lab {lab_id} was removed; restore it under Removed labs")
+            await LabRepo(self.session).upsert(lab_id, name.strip() or lab_id, seat_count, location)
             await AuditRepo(self.session).record(
-                actor, AuditAction.LAB_SAVED, lab_id=lab_id, seats=seat_count
+                actor, AuditAction.LAB_SAVED, lab_id=lab_id, seats=seat_count, location=location
             )
 
     async def enroll(
@@ -46,7 +63,7 @@ class LabController:
             raise LabError("fingerprints do not match; do not enroll this lab")
         async with self.session.begin():
             labs = LabRepo(self.session)
-            if await labs.get(bundle.owner_id) is None:
+            if await labs.usable(bundle.owner_id) is None:
                 raise LabError(f"lab {bundle.owner_id!r} does not exist; add it first")
             active = await labs.active_enrollment(bundle.owner_id)
             if active is not None:
@@ -71,6 +88,43 @@ class LabController:
             if count:
                 await AuditRepo(self.session).record(actor, AuditAction.LAB_REVOKED, lab_id=lab_id)
         return count
+
+    async def remove(self, lab_id: str, actor: str) -> RemoveOutcome:
+        """Remove a lab. Never used: deleted. Used by past exams: kept for their history and
+        results, but offered for no new exam and its master is revoked. Refused while an exam
+        still in use (not archived or cancelled) includes it."""
+        async with self.session.begin():
+            labs = LabRepo(self.session)
+            lab = await labs.usable(lab_id)
+            if lab is None:
+                raise LabError(f"no lab {lab_id!r}")
+            in_use = await labs.active_exams(lab_id)
+            if in_use:
+                raise LabError(
+                    f"{lab_id} is in {', '.join(in_use)}: take it off those exams (before "
+                    "publishing) or archive them first"
+                )
+            now = datetime.now(UTC)
+            if await labs.has_history(lab_id):
+                lab.removed_at = now
+                await labs.revoke(lab_id, now)
+                outcome = RemoveOutcome.KEPT_FOR_HISTORY
+            else:
+                await labs.delete(lab)
+                outcome = RemoveOutcome.DELETED
+            await AuditRepo(self.session).record(
+                actor, AuditAction.LAB_REMOVED, lab_id=lab_id, outcome=outcome.value
+            )
+        return outcome
+
+    async def restore(self, lab_id: str, actor: str) -> None:
+        """Bring a removed lab back. Its master must be enrolled again."""
+        async with self.session.begin():
+            lab = await LabRepo(self.session).get(lab_id)
+            if lab is None or lab.removed_at is None:
+                return  # nothing to restore: safe to repeat
+            lab.removed_at = None
+            await AuditRepo(self.session).record(actor, AuditAction.LAB_RESTORED, lab_id=lab_id)
 
     async def list(self) -> list[tuple[t.Lab, t.LabEnrollment | None]]:
         rows = await LabRepo(self.session).list_all()

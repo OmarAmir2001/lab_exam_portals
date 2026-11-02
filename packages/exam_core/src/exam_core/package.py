@@ -44,7 +44,7 @@ from exam_core.wavecode import (
     derive_wave_key,
 )
 
-PACKAGE_FORMAT_VERSION = 1
+PACKAGE_FORMAT_VERSION = 2  # 2: roster entries carry the student's exam password hash
 BINDING_PREFIX = "lab-exam-package/v1"
 POOL_KEY_BYTES = Aead.KEY_SIZE
 MIN_DURATION_SECONDS = 60
@@ -86,6 +86,10 @@ class RosterEntry(Strict):
     student_id: StudentId
     name: str = Field(min_length=1, max_length=200)
     wave: int = Field(ge=1)
+    # exam_core.student_auth hash ("g$"/"p$" + Argon2id); None: sign-in only via the proctor
+    password_hash: str | None = Field(
+        None, max_length=300, pattern=r"^[gp]\$\$argon2id\$v=19\$[A-Za-z0-9+/=,$]{20,}$"
+    )
 
 
 class PackageWaveMeta(Strict):
@@ -153,7 +157,7 @@ class SealedWave(Strict):
 
 
 class PackageHeader(Strict):
-    format_version: Literal[1] = PACKAGE_FORMAT_VERSION
+    format_version: Literal[2] = PACKAGE_FORMAT_VERSION
     package_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     exam_id: ExamId
     lab_id: LabId
@@ -176,7 +180,7 @@ class PackageHeader(Strict):
 
 
 class _Envelope(Strict):
-    format_version: Literal[1]
+    format_version: Literal[2]
     body: B64Bytes
     signature: B64Bytes
 

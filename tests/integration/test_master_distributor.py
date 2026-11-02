@@ -211,3 +211,40 @@ async def test_link_down_message_is_plain(setup) -> None:
     assert report.errors == [
         "pull: cannot reach the distributor: is it running, and is the link up?"
     ]
+
+
+async def test_the_master_reports_its_pcs_and_waves_are_planned_on_them(setup) -> None:
+    """The lab master's PC counts (Lab PCs page) reach the distributor on each sync."""
+    from master.controllers.pcs import PcService
+    from master.enums import PcStatus as MasterPcStatus
+
+    runtime, worker = setup["runtime"], setup["worker"]
+    service = PcService(runtime)
+    await service.load()
+    seats = sorted(runtime.lab.seats)
+    await service.set_status(str(runtime.lab.seats[seats[0]]), MasterPcStatus.OUT_OF_SERVICE)
+    report = await worker.run_once()
+    assert not report.errors
+    async with setup["db"].sessionmaker() as session:
+        lab = await session.get(dt.Lab, LAB_ID)
+    assert (lab.working_pcs, lab.out_of_service_pcs, lab.pending_pcs) == (len(seats) - 1, 1, 0)
+    assert lab.pcs_reported_at is not None
+    assert lab.capacity == len(seats) - 1  # waves are planned on the working PCs
+
+
+async def test_a_student_signs_in_on_the_master_with_the_password_the_distributor_made(
+    setup, settings
+) -> None:
+    runtime, worker = setup["runtime"], setup["worker"]
+    await worker.run_once()
+    async with setup["db"].sessionmaker() as session:
+        _, data = await ExamController(session, settings).student_passwords_csv("cs101-mid", "t")
+    passwords = {
+        line.split(",")[0]: line.split(",")[-1]
+        for line in data.decode("utf-8-sig").splitlines()[1:]
+    }
+    exam = ExamService(runtime)
+    package_id = (await exam.overview())[0]["package"].package_id
+    await exam.open_wave(package_id, 1, setup["codes"][1])
+    status = await exam.sign_in(2, "2026001", passwords["2026001"])
+    assert (status["state"], status["student_id"], status["seat"]) == ("checked_in", "2026001", 2)

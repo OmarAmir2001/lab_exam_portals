@@ -11,7 +11,8 @@ Result key: **Held** = the attempt failed as it should. **Pending** = not yet at
 
 | # | Attempt | Result | Evidence (test) |
 |---|---|---|---|
-| S1 | A PC that isn't a seat in `lab.yaml` uses the portal | Held: refused (`wrong_seat`) | `tests/master/test_portal_and_timer.py::test_unknown_pcs_are_refused` |
+| S1 | A PC that isn't one of the lab's PCs uses the portal | Held: refused (`wrong_seat`) | `tests/master/test_portal_and_timer.py::test_unknown_pcs_are_refused`, `tests/master/test_lab_pcs.py::test_a_pc_off_the_lab_network_is_refused_and_not_recorded` |
+| S1b | A student's own laptop plugged into the lab network | Held: it waits for approval, gets nothing | `tests/master/test_lab_pcs.py::test_a_new_pc_on_the_lab_network_waits_for_approval` |
 | S2 | A PC claims to be another seat with `X-Forwarded-For`, `X-Real-IP` or `Forwarded` | Held: still its own seat | `tests/master/test_break_it.py::test_a_forwarded_address_header_does_not_make_a_pc_another_seat` |
 | S3 | Read the answer keys from the paper the kiosk receives | Held: no key in the paper or the package | `test_break_it.py::test_the_paper_carries_no_answer_keys`, `tests/exam_core/test_package.py::test_no_answer_keys_or_wave_codes_in_the_file` |
 | S4 | Answer a question that isn't on my paper (another student's) | Held: refused (`unknown_question`) | `test_break_it.py::test_answering_a_question_from_someone_elses_paper_is_refused` |
@@ -36,6 +37,9 @@ Result key: **Held** = the attempt failed as it should. **Pending** = not yet at
 | S23 | Guess a coordinator's password through a stolen session | Held: the password check shares the sign-in lockout and ends the session | `tests/distributor/test_web_confirm.py::test_too_many_wrong_passwords_end_the_session` |
 | S24 | Delete a question or exam that marks depend on | Held: refused (also by the database) | `tests/distributor/test_lifecycle.py` |
 | S25 | A spreadsheet that unpacks to gigabytes, or has macros (questions or rosters) | Held: refused before opening | `tests/exam_core/test_spreadsheet.py`, `tests/distributor/test_exams_packages.py::test_roster_files_get_the_same_container_checks_as_question_files` |
+| S27 | Guess a student's exam password at a PC (one ID many passwords, or one PC many IDs) | Held: locked out after a few tries per ID and per PC; unknown ID and wrong password look the same | `tests/master/test_sign_in.py::test_guessing_is_stopped_and_the_proctor_can_still_check_in`, `::test_wrong_password_unknown_id_and_bad_id_look_the_same` |
+| S28 | Sign in as a student already writing at another PC, or take a PC someone is using | Held: refused (`already_signed_in`, `seat_taken`) | `test_sign_in.py::test_one_student_one_pc` |
+| S29 | Read students' passwords from a package or the distributor's logs | Held: packages carry Argon2id hashes only; passwords from the roster source are never stored readable; the coordinator's download is password-checked and audited | `tests/distributor/test_exams_packages.py::test_students_get_exam_passwords_that_travel_only_as_hashes` |
 | S26 | The kiosk loads anything from the internet | Held: no external URL in the built kiosk (checked at every build); CSP `'self'` only | `apps/kiosk/scripts/verify-build.mjs`; headless browser run (no request off the master) |
 
 ## PC side (pending the one-PC trial)

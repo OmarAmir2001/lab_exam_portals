@@ -32,6 +32,12 @@ class SessionState(StrEnum):
 ACTIVE_SESSION_STATES = frozenset({SessionState.CHECKED_IN, SessionState.STARTED})
 
 
+class PcStatus(StrEnum):
+    PENDING = "pending"  # seen on the lab network, waiting for the proctor or IT to approve it
+    ACTIVE = "active"  # approved, with a seat number
+    OUT_OF_SERVICE = "out_of_service"  # broken or not to be used
+
+
 class EventKind(StrEnum):
     PACKAGE_IMPORTED = "package_imported"
     PACKAGE_REJECTED = "package_rejected"
@@ -42,6 +48,7 @@ class EventKind(StrEnum):
     WAVE_CLOSING = "wave_closing"
     WAVE_SEALED = "wave_sealed"
     CHECKED_IN = "checked_in"
+    SIGN_IN_FAILED = "sign_in_failed"
     SEAT_MOVED = "seat_moved"
     ROSTER_ADDED = "roster_added"
     SESSION_STARTED = "session_started"
@@ -53,3 +60,7 @@ class EventKind(StrEnum):
     CLOCK_JUMP = "clock_jump"
     CLOCK_BEHIND_FLOOR = "clock_behind_floor"
     BACKUP = "backup"
+    PC_SEEN = "pc_seen"
+    PC_APPROVED = "pc_approved"
+    PC_CHANGED = "pc_changed"
+    PC_REMOVED = "pc_removed"

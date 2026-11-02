@@ -61,9 +61,10 @@ def sample_upload(subject: str = "CS101", per_chapter: int = 6) -> bytes:
 
 
 def roster_xlsx(rows: list[tuple]) -> bytes:
+    """Rows of (student_id, name, wave) or (student_id, name, wave, password)."""
     wb = Workbook()
     ws = wb.active
-    ws.append(["student_id", "name", "wave"])
+    ws.append(["student_id", "name", "wave", "password"][: max(3, *(len(r) for r in rows))])
     for row in rows:
         ws.append(list(row))
     buffer = io.BytesIO()

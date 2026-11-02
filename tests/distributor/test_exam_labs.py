@@ -117,3 +117,39 @@ async def test_the_coordinator_adds_and_removes_labs_from_the_exam_page(db, sett
     )
     assert empty.headers["location"] == "/admin/exams/cs101-mid?done=lab_removed"
     assert await _labs_of(db) == ["lab-a"]
+
+
+async def test_waves_are_planned_on_the_working_pcs_the_master_reported(db, settings) -> None:
+    await _setup(db, settings)  # lab-a: 2 planned seats, 3 students -> waves 1-2
+    async with db.sessionmaker() as session, session.begin():
+        lab = await session.get(t.Lab, "lab-a")
+        lab.working_pcs, lab.out_of_service_pcs, lab.pending_pcs = 1, 1, 0
+    from tests.distributor.helpers import roster_xlsx
+
+    rows = [("2026001", "A", None), ("2026002", "B", None), ("2026003", "C", None)]
+    async with db.sessionmaker() as session:
+        await ExamController(session, settings).import_roster(
+            "cs101-mid", "lab-a", roster_xlsx(rows), "t"
+        )
+    async with db.sessionmaker() as session:
+        waves = sorted({r.wave for r in await ExamRepo(session).roster("cs101-mid", "lab-a")})
+    assert waves == [1, 2, 3]  # one working PC: one student per wave
+
+
+async def test_the_labs_page_shows_and_edits_lab_details(db, settings) -> None:
+    await _setup(db, settings)
+    admin = await _admin(db, settings)
+    saved = await admin.client.post(
+        "/admin/labs",
+        data={
+            "csrf_token": admin.csrf,
+            "lab_id": "lab-c",
+            "name": "Lab C",
+            "location": "Building B, 2nd floor",
+            "seats": "30",
+        },
+    )
+    assert saved.status_code == 303
+    page = await admin.client.get("/admin/labs")
+    assert "Building B, 2nd floor" in page.text and "Not reported yet" in page.text
+    assert "lab.yaml" not in page.text  # nothing about files people can't see

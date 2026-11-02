@@ -5,8 +5,10 @@ student's own deadline. The portal only displays what this module returns.
 """
 
 import asyncio
+import functools
 import hashlib
 import re
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -29,6 +31,7 @@ from exam_core.results import (
     read_results_header,
     seal_results,
 )
+from exam_core.student_auth import PasswordKind, hash_exam_password, verify_exam_password
 from exam_core.text import TextError, clean_text
 from exam_core.timer import SessionTiming, TimingState, compute_deadline
 from pydantic import TypeAdapter, ValidationError
@@ -52,6 +55,7 @@ from master.models.repositories import (
     PackageRepo,
     RosterRepo,
     SessionRepo,
+    SignInFailureRepo,
     WaveRepo,
 )
 from master.runtime import Runtime
@@ -76,6 +80,11 @@ def paper_images(paper: Paper) -> set[str]:
     found = {q.image for q in paper.questions if q.image}
     found |= {o.image for q in paper.questions for o in getattr(q, "options", ()) if o.image}
     return found
+
+
+@functools.cache
+def _dummy_hash() -> str:
+    return hash_exam_password(secrets.token_urlsafe(16), PasswordKind.PROVIDED)
 
 
 def _ms(delta: timedelta) -> int:
@@ -309,7 +318,12 @@ class ExamService:
     # ---- people (proctor) ------------------------------------------------------------------
 
     async def check_in(
-        self, package_id: str, student_id: str, seat: int | None = None
+        self,
+        package_id: str,
+        student_id: str,
+        seat: int | None = None,
+        *,
+        by_student: bool = False,
     ) -> t.ExamSession:
         student_id = student_id.strip()
         try:
@@ -348,10 +362,81 @@ class ExamService:
                     entry.wave,
                     student_id=student_id,
                     seat=seat,
+                    by="student" if by_student else "proctor",
                 )
                 return row
         except IntegrityError as exc:
             raise SignalError(Signal.SEAT_TAKEN) from exc
+
+    # ---- sign-in (student, at a PC) ----------------------------------------------------------
+
+    async def sign_in(self, seat: int, student_id: str, password: str) -> dict[str, Any]:
+        """A student signs in at an approved PC with their ID and exam password; that PC
+        becomes their seat. Unknown ID and wrong password get the same answer, and only after
+        the right password does the student learn anything else (wave not open, ...)."""
+        student_id = student_id.strip()
+        known_id = student_id if STUDENT_ID_RE.fullmatch(student_id) else None
+        await self._check_not_locked(seat, known_id)
+        entries: list[t.RosterEntry] = []
+        if known_id is not None:
+            async with self.rt.db.reader() as session:
+                entries = await RosterRepo(session).sign_in_candidates(known_id)
+        matching = [e for e in entries if await self._password_matches(e.password_hash, password)]
+        if not entries:
+            await self._password_matches(_dummy_hash(), password)  # same time as a real check
+        if not matching:
+            await self._sign_in_failed(seat, known_id)
+            raise SignalError(Signal.WRONG_CREDENTIALS)
+
+        async with self.rt.db.reader() as session:
+            sessions = SessionRepo(session)
+            open_entries = []
+            for entry in matching:
+                existing = await sessions.by_student(entry.package_id, entry.student_id)
+                if existing is not None and existing.state in ACTIVE_SESSION_STATES:
+                    if existing.seat != seat:
+                        raise SignalError(Signal.ALREADY_SIGNED_IN)
+                    return await self.portal_status(seat)  # a second press: same answer
+                wave = await WaveRepo(session).get(entry.package_id, entry.wave)
+                if wave is not None and wave.state is WaveState.OPEN and existing is None:
+                    open_entries.append(entry)
+            if not open_entries:
+                finished = [
+                    e for e in matching if await sessions.by_student(e.package_id, e.student_id)
+                ]
+                raise SignalError(Signal.ALREADY_FINISHED if finished else Signal.WAVE_NOT_OPEN)
+            if await sessions.active_at_seat(seat) is not None:
+                raise SignalError(Signal.SEAT_TAKEN)
+        await self.check_in(open_entries[0].package_id, known_id, seat, by_student=True)
+        return await self.portal_status(seat)
+
+    async def _password_matches(self, stored: str | None, typed: str) -> bool:
+        if stored is None:
+            return False
+        async with self.rt.password_checks:
+            return await asyncio.to_thread(verify_exam_password, stored, typed)
+
+    def _lock_window_start(self) -> datetime:
+        return self._now() - timedelta(minutes=self.rt.settings.SIGN_IN_LOCK_MINUTES)
+
+    async def _check_not_locked(self, seat: int, student_id: str | None) -> None:
+        settings = self.rt.settings
+        async with self.rt.db.reader() as session:
+            by_student, at_pc = await SignInFailureRepo(session).since(
+                self._lock_window_start(), seat=seat, student_id=student_id
+            )
+        if (
+            by_student >= settings.SIGN_IN_MAX_FAILURES
+            or at_pc >= settings.SIGN_IN_MAX_FAILURES_PER_PC
+        ):
+            raise SignalError(Signal.TOO_MANY_ATTEMPTS)
+
+    async def _sign_in_failed(self, seat: int, student_id: str | None) -> None:
+        async with self.rt.db.writer() as session, session.begin():
+            failures = SignInFailureRepo(session)
+            await failures.purge_before(self._lock_window_start())  # only recent ones matter
+            await failures.add(self._now(), seat, student_id)
+            await self._event(session, EventKind.SIGN_IN_FAILED, seat=seat, student_id=student_id)
 
     def _choose_seat(self, wanted: int | None, taken: set[int]) -> int:
         seats = sorted(self.rt.lab.seats)

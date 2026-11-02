@@ -11,6 +11,7 @@
 import asyncio
 import base64
 import hashlib
+import json
 import logging
 import random
 from dataclasses import dataclass, field
@@ -23,7 +24,7 @@ from exam_core.sync_auth import HEADER_NAME, sign_request
 from exam_core.tls import mtls_client_context
 
 from master.controllers.packages import PackageImporter
-from master.enums import EventKind, WaveState
+from master.enums import EventKind, PcStatus, WaveState
 from master.models.repositories import EventRepo, OutboxRepo, PackageRepo, WaveRepo
 from master.runtime import Runtime
 
@@ -31,6 +32,7 @@ logger = logging.getLogger("master.sync")
 
 PACKAGES_PATH = "/api/v1/sync/packages"
 RESULTS_PATH = "/api/v1/sync/results"
+LAB_STATUS_PATH = "/api/v1/sync/lab-status"
 BASE_RETRY = timedelta(seconds=10)
 
 
@@ -143,7 +145,10 @@ class SyncWorker:
         except httpx.HTTPError as exc:
             report.errors.append(f"pull: {describe_failure(exc)}")
             logger.warning("sync.pull_failed: %s", describe_failure(exc))
+        pulled = not report.errors
         await self._push(report)
+        if pulled:  # the link works: also report the PCs (no second copy of a link error)
+            await self._report_pcs(report)
         self.rt.sync.last_error = "; ".join(report.errors) or None
         if not report.errors:
             self.rt.sync.last_success_at = self.rt.clock.now()
@@ -203,6 +208,25 @@ class SyncWorker:
                 report.errors.append(f"results {item.results_id[:8]}: {error}")
             else:
                 report.acknowledged.append(item.results_id)
+
+    async def _report_pcs(self, report: SyncReport) -> None:
+        """Tell the distributor how many PCs this lab has (waves are planned on working PCs)."""
+        counts = {s: 0 for s in PcStatus}
+        for record in self.rt.lab.pcs.values():
+            counts[record.status] += 1
+        body = json.dumps(
+            {
+                "format_version": 1,
+                "working": counts[PcStatus.ACTIVE],
+                "out_of_service": counts[PcStatus.OUT_OF_SERVICE],
+                "pending": counts[PcStatus.PENDING],
+            }
+        ).encode()
+        try:
+            response = await self.client.post(LAB_STATUS_PATH, body)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            report.errors.append(f"lab status: {describe_failure(exc)}")
 
     async def _record_attempt(
         self, results_id: str, receipt: bytes | None, error: str | None, cap: timedelta

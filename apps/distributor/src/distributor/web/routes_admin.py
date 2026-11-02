@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from distributor.controllers.admin import AdminController, AdminError
 from distributor.controllers.auth import SignedIn
 from distributor.controllers.exams import ExamController, ExamError, RosterChoice
-from distributor.controllers.labs import LabController, LabError
+from distributor.controllers.labs import LabController, LabError, RemoveOutcome
 from distributor.controllers.lifecycle import ExamLifecycle
 from distributor.controllers.retention import (
     MAX_RETENTION_DAYS,
@@ -54,6 +54,9 @@ DONE = {
     "lab_enrolled": "Lab enrolled: its master can now sync.",
     "lab_already": "These keys were already enrolled for this lab.",
     "lab_revoked": "Enrollment revoked. Also revoke the lab's TLS certificate with exam-tools.",
+    "lab_deleted": "Lab removed. It had no exams, so nothing else changed.",
+    "lab_retired": "Lab removed. Past exams and results keep it; its master can no longer sync.",
+    "lab_restored": "Lab restored. Enroll its master again before using it in an exam.",
     "exam_created": "Exam created. Import a roster for each lab next.",
     "roster_imported": "Roster imported. Build the packages again before publishing.",
     "published": "Packages published: masters pick them up on their next sync.",
@@ -321,12 +324,15 @@ async def save_lab(
     request: Request,
     lab_id: str = Form(max_length=32),
     name: str = Form("", max_length=200),
+    location: str = Form("", max_length=200),
     seats: int = Form(ge=1, le=500),
     signed_in: SignedIn = Depends(admin_write),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     try:
-        await LabController(session).save_lab(lab_id.strip(), name, seats, signed_in.user.username)
+        await LabController(session).save_lab(
+            lab_id.strip(), name, seats, signed_in.user.username, location=location
+        )
     except EXPECTED as exc:
         return await _page(
             request,
@@ -378,6 +384,38 @@ async def revoke_lab(
 ) -> Response:
     await LabController(session).revoke(lab_id, signed_in.user.username)
     return _done("/admin/labs", "lab_revoked")
+
+
+@router.post("/labs/{lab_id}/remove")
+async def remove_lab_everywhere(
+    request: Request,
+    lab_id: str,
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    try:
+        outcome = await LabController(session).remove(lab_id, signed_in.user.username)
+    except EXPECTED as exc:
+        return await _page(
+            request,
+            "admin/labs.html",
+            signed_in,
+            "labs",
+            _labs_ctx(session),
+            error=_error_text(exc),
+        )
+    deleted = outcome is RemoveOutcome.DELETED
+    return _done("/admin/labs", "lab_deleted" if deleted else "lab_retired")
+
+
+@router.post("/labs/{lab_id}/restore")
+async def restore_lab(
+    lab_id: str,
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await LabController(session).restore(lab_id, signed_in.user.username)
+    return _done("/admin/labs", "lab_restored")
 
 
 # ---- exams ------------------------------------------------------------------------------------
@@ -847,6 +885,27 @@ async def wave_codes(
         "exams",
         _exam_ctx(c, exam_id),
         extra={"codes": codes},
+    )
+
+
+@router.post("/exams/{exam_id}/passwords")
+async def student_passwords(
+    exam_id: str,
+    signed_in: SignedIn = Depends(admin_confirmed),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """A download in answer to a POST (never cached, never in a URL), and audited."""
+    filename, data = await ExamController(session, settings).student_passwords_csv(
+        exam_id, signed_in.user.username
+    )
+    return Response(
+        data,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

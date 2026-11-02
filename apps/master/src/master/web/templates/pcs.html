@@ -1,0 +1,75 @@
+{% from "_ui.html" import icon, alert %}
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Lab PCs · {{ runtime.lab.lab_id }} · Momtahan</title>
+  <link rel="stylesheet" href="/static/build/momtahan.css">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body class="flex min-h-dvh flex-col">
+<a class="skip-link" href="#main">Skip to content</a>
+{% include "partials/header.html" %}
+<main id="main" class="mx-auto flex w-full max-w-[1720px] flex-1 flex-col gap-lg px-gutter py-md">
+  <div class="flex flex-col gap-xs">
+    <h1 class="page-title">Lab PCs</h1>
+    <p class="text-body-sm text-on-surface-variant">A PC on the lab network ({% if networks %}<span class="font-mono">{{ networks|join(", ") }}</span>{% else %}<strong>none set: ask IT to set MASTER_PC_NETWORKS</strong>{% endif %}) appears here when its exam screen first opens. Approve it with its seat number (the label on the desk). Only approved PCs can be used for an exam; a laptop plugged into the lab network stays waiting.</p>
+  </div>
+  {% if done %}{{ alert("ok", "Saved.") }}{% endif %}
+  {% if error %}{{ alert("danger", message(error) ~ ((" " ~ detail) if detail else "")) }}{% endif %}
+
+  <section class="card overflow-x-auto p-0" aria-labelledby="pcs-h">
+    <div class="card-header px-md pt-md"><h2 id="pcs-h" class="section-title flex items-center gap-xs">{{ icon("monitor", cls="text-primary-container") }}{{ seats|length }} PCs in use{% if pending_pcs %} · <span class="text-warn">{{ pending_pcs }} waiting</span>{% endif %}</h2></div>
+    <table class="table">
+      <thead><tr><th scope="col" class="num">Seat</th><th scope="col">PC address</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Actions</th></tr></thead>
+      <tbody>
+      {% set suggest = namespace(n=next_seat) %}
+      {% for pc in pcs %}
+        {% set seen = last_seen.get(pc.address) %}
+        <tr>
+          <td class="num font-headline text-headline-sm">{{ pc.seat if pc.seat else "–" }}</td>
+          <td class="font-mono">{{ pc.address }}</td>
+          <td>
+            {% if pc.status.value == "pending" %}<span class="badge badge-warn">{{ icon("schedule") }}Waiting for approval</span>
+            {% elif pc.status.value == "active" %}<span class="badge badge-ok">{{ icon("check_circle") }}In use</span>
+            {% else %}<span class="badge badge-danger">{{ icon("warning") }}Out of service</span>{% endif %}
+          </td>
+          <td class="text-body-sm text-on-surface-variant">{% if seen %}{% set mins = ((now - seen).total_seconds() // 60)|int %}{{ "just now" if mins < 1 else (mins ~ " min ago" if mins < 120 else seen.strftime("%Y-%m-%d %H:%M")) }}{% else %}–{% endif %}</td>
+          <td>
+            <div class="flex flex-wrap items-center gap-xs">
+            {% if pc.status.value == "pending" %}
+              <form method="post" action="/pcs/approve" class="flex items-center gap-xs">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="address" value="{{ pc.address }}">
+                <label class="sr-only" for="seat-{{ loop.index }}">Seat number for {{ pc.address }}</label>
+                <input class="input input-mono w-20" id="seat-{{ loop.index }}" name="seat" type="number" min="1" max="500" required value="{{ suggest.n }}">
+                <button class="btn btn-primary btn-sm" type="submit">{{ icon("check") }}Approve</button>
+              </form>
+              {% set suggest.n = suggest.n + 1 %}
+            {% elif pc.status.value == "active" %}
+              <form method="post" action="/pcs/seat" class="flex items-center gap-xs">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="address" value="{{ pc.address }}">
+                <label class="sr-only" for="seat-{{ loop.index }}">New seat number for {{ pc.address }}</label>
+                <input class="input input-mono w-20" id="seat-{{ loop.index }}" name="seat" type="number" min="1" max="500" required value="{{ pc.seat }}">
+                <button class="btn btn-secondary btn-sm" type="submit">Change seat</button>
+              </form>
+              <form method="post" action="/pcs/status"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="address" value="{{ pc.address }}"><input type="hidden" name="status" value="out_of_service"><button class="btn btn-secondary btn-sm" type="submit">{{ icon("warning") }}Out of service</button></form>
+            {% else %}
+              <form method="post" action="/pcs/status"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="address" value="{{ pc.address }}"><input type="hidden" name="status" value="active"><button class="btn btn-secondary btn-sm" type="submit">{{ icon("check_circle") }}Back in use</button></form>
+            {% endif %}
+              <form method="post" action="/pcs/remove"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="address" value="{{ pc.address }}"><button class="btn btn-link btn-sm text-danger" type="submit">Remove</button></form>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-on-surface-variant">No PCs yet. Open the exam screen (the kiosk) on each lab PC once; they appear here.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <p class="help">PCs a student is checked in on can't be moved, taken out of service or removed until the student is moved to another seat. The number of PCs in use is reported to the distributor on the next sync, for planning waves.</p>
+</main>
+</body>
+</html>

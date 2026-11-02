@@ -33,11 +33,62 @@ async function startExam() {
   return user;
 }
 
+describe("students sign in at any PC", () => {
+  async function signIn(password: string) {
+    const user = userEvent.setup();
+    renderKiosk();
+    await user.type(await screen.findByLabelText("Student ID"), "20240189");
+    await user.type(screen.getByLabelText("Exam password"), password);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+  }
+
+  it("signs in with the ID and password, then waits for Start", async () => {
+    await signIn("ABCD-EFGH");
+    expect(await screen.findByRole("heading", { name: "Hello, سارة أحمد" })).toBeTruthy();
+  });
+
+  it("says when the ID and password don't match and clears the password", async () => {
+    await signIn("WRONG");
+    expect((await screen.findByRole("alert")).textContent).toContain("don't match");
+    expect((screen.getByLabelText("Exam password") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Student ID") as HTMLInputElement).value).toBe("20240189");
+  });
+
+  it("explains a lockout", async () => {
+    master.signInRefusal = "too_many_attempts";
+    await signIn("ABCD-EFGH");
+    expect((await screen.findByRole("alert")).textContent).toContain("Too many wrong tries");
+  });
+
+  it("can't be sent empty", async () => {
+    renderKiosk();
+    await screen.findByLabelText("Student ID");
+    const button = screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+});
+
 describe("waiting screens follow the master", () => {
   it("tells a PC that is not a seat to call the proctor", async () => {
     master.wrongSeat = true;
     renderKiosk();
-    expect(await screen.findByText("This computer is not a seat in this lab")).toBeTruthy();
+    expect(await screen.findByText("This computer isn't one of this lab's PCs")).toBeTruthy();
+  });
+
+  it("says when this PC is waiting for approval, then continues on its own", async () => {
+    master.pcState = "pc_pending";
+    renderKiosk();
+    expect(await screen.findByText("This PC is waiting for the proctor")).toBeTruthy();
+    master.pcState = null;
+    expect(
+      await screen.findByRole("heading", { name: "Welcome" }, { timeout: 5_000 }),
+    ).toBeTruthy();
+  });
+
+  it("says when this PC is out of service", async () => {
+    master.pcState = "pc_out_of_service";
+    renderKiosk();
+    expect(await screen.findByText("This PC is out of service")).toBeTruthy();
   });
 
   it("shows the seat while idle", async () => {

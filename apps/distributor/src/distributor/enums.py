@@ -41,6 +41,8 @@ class AuditAction(StrEnum):
     RECIPE_APPROVED = "recipe_approved"
     LAB_ENROLLED = "lab_enrolled"
     LAB_REVOKED = "lab_revoked"
+    LAB_REMOVED = "lab_removed"
+    LAB_RESTORED = "lab_restored"
     ROSTER_IMPORTED = "roster_imported"
     PACKAGES_BUILT = "packages_built"
     PACKAGES_PUBLISHED = "packages_published"
@@ -70,3 +72,4 @@ class AuditAction(StrEnum):
     EXAM_LAB_ADDED = "exam_lab_added"
     EXAM_LAB_REMOVED = "exam_lab_removed"
     EXAM_UPDATED = "exam_updated"
+    STUDENT_PASSWORDS_VIEWED = "student_passwords_viewed"

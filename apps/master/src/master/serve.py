@@ -16,9 +16,10 @@ import uvicorn
 from master.controllers.backup import AutoBackup
 from master.controllers.clock import ClockKeeper, start_clock
 from master.controllers.exam import ExamService
+from master.controllers.pcs import PcService
 from master.controllers.sync import DistributorClient, SyncWorker
 from master.db import open_database
-from master.lab_config import load_lab_config
+from master.lab_config import LabPcs
 from master.runtime import Runtime, load_distributor_key, load_master_keys
 from master.settings import Settings, get_settings
 from master.web.admin_app import create_admin_app
@@ -29,14 +30,21 @@ logger = logging.getLogger("master")
 
 async def build_runtime(settings: Settings) -> Runtime:
     """Everything that must be right before the first student arrives fails here, loudly."""
-    lab = load_lab_config(settings.LAB_CONFIG_PATH, settings.LAB_ID)
+    lab = LabPcs(settings.LAB_ID, tuple(settings.PC_NETWORKS))
     keys = load_master_keys(settings.KEYS_PATH, settings.LAB_ID)
     distributor_key = load_distributor_key(settings.DISTRIBUTOR_PUBLIC_KEY_PATH)
     db = open_database(settings.sqlite_path)
     clock = await start_clock(db, timedelta(seconds=settings.TICK_SECONDS))
-    return Runtime(
+    runtime = Runtime(
         settings=settings, db=db, lab=lab, clock=clock, keys=keys, distributor_key=distributor_key
     )
+    await PcService(runtime).load()  # the lab's PCs (imports an old lab.yaml the first time)
+    if not runtime.lab.pcs and not settings.PC_NETWORKS:
+        logger.warning(
+            "pcs.none: no PCs and no MASTER_PC_NETWORKS: no PC can use the kiosk. Set the lab's "
+            "network(s) and approve PCs on the proctor screen (Lab PCs)."
+        )
+    return runtime
 
 
 async def ticker(runtime: Runtime, stop: asyncio.Event) -> None:

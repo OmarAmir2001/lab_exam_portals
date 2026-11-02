@@ -81,11 +81,31 @@ purge at once. A purge deletes the exam, rosters, waves, wave codes, packages an
 audit line keeps the exam ID, title, counts and actor (no student data). **Backups:** keep them no
 longer than the retention period, or the data outlives it there.
 
+## Labs and people
+
+Everything is on the web console; nobody edits files. **Labs** (*Admin console → Labs*): add a
+lab (ID, name, location, planned seats), enroll its master, and see the working PCs its master
+reports. **Remove lab** (password re-check): a lab never used in an exam is deleted; a lab with
+past exams is kept for their results, offered for no new exam, and its master can no longer sync
+(*Restore* brings it back; enroll the master again). Refused while an exam still in use includes
+the lab. **People:** add doctors and coordinators; *Remove access* signs a person out and takes
+them off their subjects, keeping their history.
+
+## Student exam passwords
+
+Students sign in at any lab PC with their student ID and an exam password. A roster's optional
+`password` column (or, later, the roster source) gives a student's password: it is used as it is,
+hashed, and never stored readable. Everyone else gets a generated one per exam (`ABCD-EFGH`, no
+look-alike characters, case and dashes don't matter). Importing a roster again keeps passwords
+already generated. Packages carry only Argon2id hashes. The coordinator downloads the list for
+handing out from the exam page (*Download passwords*: password re-check, audited); provided
+passwords aren't in it.
+
 ## Password re-check (web console)
 
-Showing wave codes, publishing, enrolling or revoking a lab, resetting a password, turning an
-account on or off and changing subject owners require the coordinator to have re-entered their
-password within `DISTRIBUTOR_PASSWORD_CONFIRM_MINUTES` (default 5). Failures share the sign-in
+Showing wave codes, downloading student passwords, publishing, enrolling, revoking or removing a lab,
+resetting a password, turning an account on or off and changing subject owners require the
+coordinator to have re-entered their password within `DISTRIBUTOR_PASSWORD_CONFIRM_MINUTES` (default 5). Failures share the sign-in
 lockout; reaching the limit ends the session. Confirmations and failures are audited. The CLI is
 not affected (it runs on the server, by someone with shell access).
 

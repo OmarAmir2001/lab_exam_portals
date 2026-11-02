@@ -118,6 +118,20 @@ async def receive_results(
     return {"signal": Signal.OK.value, "receipt": base64.b64encode(receipt).decode("ascii")}
 
 
+@router.post("/lab-status")
+async def lab_status(
+    request: Request,
+    lab_id: str = Depends(signed_lab),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, str]:
+    """The master's PC counts (in use, out of service, waiting): waves are planned on them."""
+    await SyncController(session, settings).record_lab_status(
+        lab_id, request.state.body, datetime.now(UTC)
+    )
+    return {"signal": Signal.OK.value}
+
+
 def create_sync_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):

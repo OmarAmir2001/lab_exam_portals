@@ -202,6 +202,32 @@ async def test_labs_enroll_by_fingerprint(db, settings, tmp_path: Path) -> None:
     page = await admin.client.get("/admin/labs")
     assert keys.signing_fingerprint in page.text and "Enrolled" in page.text
 
+    removed = await admin.client.post("/admin/labs/lab-9/remove", data={"csrf_token": admin.csrf})
+    assert "done=lab_deleted" in _flash(removed)  # never used in an exam: gone
+    page = await admin.client.get("/admin/labs")
+    assert "lab-9" not in page.text and "No labs yet" in page.text
+
+
+async def test_a_removed_lab_is_listed_apart_and_can_be_restored(db, settings) -> None:
+    from datetime import UTC, datetime
+
+    admin = await _admin(db, settings)
+    await admin.client.post(
+        "/admin/labs",
+        data={"csrf_token": admin.csrf, "lab_id": "lab-7", "name": "Old lab", "seats": "4"},
+    )
+    async with db.sessionmaker() as session, session.begin():  # as if removed after exams
+        (await session.get(t.Lab, "lab-7")).removed_at = datetime.now(UTC)
+    page = await admin.client.get("/admin/labs")
+    assert "Removed labs" in page.text and "kept for its past exams" in page.text
+    assert "/admin/labs/lab-7/remove" not in page.text
+    exams = await admin.client.get("/admin/exams")
+    assert "Old lab" not in exams.text  # not offered for a new exam
+    restored = await admin.client.post("/admin/labs/lab-7/restore", data={"csrf_token": admin.csrf})
+    assert "done=lab_restored" in _flash(restored)
+    page = await admin.client.get("/admin/labs")
+    assert "Removed labs" not in page.text and "/admin/labs/lab-7/remove" in page.text
+
 
 async def test_exam_flow_through_the_console(db, settings, tmp_path: Path) -> None:
     keygen.generate_keys(KeyRole.DISTRIBUTOR, None, tmp_path / "dist")
@@ -300,6 +326,14 @@ async def test_exam_flow_through_the_console(db, settings, tmp_path: Path) -> No
     )
     assert len(re.findall(r"[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}", codes.text)) == 2
     assert codes.headers["cache-control"] == "no-store"
+    passwords = await admin.client.post(
+        "/admin/exams/cs101-mid/passwords", data={"csrf_token": admin.csrf}
+    )
+    assert passwords.headers["content-type"].startswith("text/csv")
+    assert passwords.headers["cache-control"] == "no-store"
+    lines = passwords.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == "student_id,name,lab,wave,exam_password" and len(lines) == 4
+    assert all(re.search(r",[A-Z2-9]{4}-[A-Z2-9]{4}$", line) for line in lines[1:])
     audit = await admin.client.get("/admin/audit")
     for action in (
         "exam created",
@@ -307,6 +341,7 @@ async def test_exam_flow_through_the_console(db, settings, tmp_path: Path) -> No
         "packages built",
         "packages published",
         "wave codes viewed",
+        "student passwords viewed",
         "lab enrolled",
     ):
         assert action in audit.text

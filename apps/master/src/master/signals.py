@@ -7,8 +7,14 @@ class Signal(StrEnum):
     OK = "ok"
     NOT_READY = "not_ready"
     # portal
-    WRONG_SEAT = "wrong_seat"  # this PC's address is not a seat in lab.yaml
+    WRONG_SEAT = "wrong_seat"  # this PC isn't one of the lab's PCs (not on its network)
+    PC_PENDING = "pc_pending"  # a new PC on the lab network, not approved yet
+    PC_OUT_OF_SERVICE = "pc_out_of_service"
+    SEAT_IN_USE = "seat_in_use"  # a seat number another PC already has
     NOT_CHECKED_IN = "not_checked_in"
+    WRONG_CREDENTIALS = "wrong_credentials"  # unknown ID or wrong password: never says which
+    TOO_MANY_ATTEMPTS = "too_many_attempts"
+    ALREADY_SIGNED_IN = "already_signed_in"  # this student is at another PC
     WAVE_NOT_OPEN = "wave_not_open"
     WAVE_NEEDS_CODE = "wave_needs_code"  # after a restart: the proctor re-enters the wave code
     NOT_STARTED = "not_started"
