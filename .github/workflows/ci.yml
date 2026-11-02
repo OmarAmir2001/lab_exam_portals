@@ -1,0 +1,32 @@
+# The same gate as `scripts/check.sh` locally: lockfile, format and lint, the front-end build and
+# its guard rails, and every test (the distributor's on a real PostgreSQL 16 in Docker, with real
+# pg_dump/pg_restore for the backup tests). A pull request is ready to merge when this is green.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: scripts/check.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: scripts/check.sh
