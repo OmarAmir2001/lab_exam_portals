@@ -12,7 +12,9 @@
 <ul class="mt-sm grid grid-cols-2 gap-sm sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" aria-label="Seats">
   {% for s in w.seats %}
   {% set p = s.person %}
-  <li class="seat-tile" data-state="{{ p.state if p else 'free' }}">
+  {% set o = s.other_wave %}
+  {% set p = none if (o and p and p.state not in ("checked_in", "started")) else p %}
+  <li class="seat-tile" data-state="{{ p.state if p else ('busy' if o else 'free') }}">
     <div class="flex items-center justify-between gap-xs">
       <span class="font-headline text-headline-sm tnum">PC-{{ "%02d"|format(s.seat) }}</span>
       <span class="font-mono text-label-sm text-on-surface-variant">{{ s.address }}</span>
@@ -30,6 +32,8 @@
         <span class="font-mono text-label-sm tnum">{{ p.answered }}/{{ p.total }}</span>
       </div>
       {% endif %}
+    {% elif o %}
+      <span class="flex items-center gap-xs text-on-surface-variant">{{ icon("monitor") }}In use · <span class="font-mono">{{ o.exam_id }}</span> W{{ o.wave }}</span>
     {% else %}
       <span class="flex items-center gap-xs">{{ icon("monitor") }}Free</span>
     {% endif %}

@@ -6,9 +6,11 @@ Origin check on every form, so a web page opened on that PC cannot drive the adm
 
 import ipaddress
 import secrets
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, status
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
@@ -192,6 +194,50 @@ async def remove_pc(
 
 RUNNING = ("open", "closing")
 WAITING = ("scheduled",)
+FINISHED = ("sealed", "exported", "acknowledged")
+
+
+def wave_days(exams: list[dict[str, Any]], zone: ZoneInfo, now: datetime) -> list[dict[str, Any]]:
+    """The waves grouped by local day, so the proctor sees which are today's. A wave's day is
+    when it opened, else its planned start (from the package), else the package's first day.
+    Past days whose waves are all finished are marked `past` (shown folded)."""
+    today = now.astimezone(zone).date()
+    names = {
+        today: "Today",
+        today + timedelta(days=1): "Tomorrow",
+        today - timedelta(days=1): "Yesterday",
+    }
+    groups: dict[date, list[dict[str, Any]]] = {}
+    for e in exams:
+        planned = {w.number: w.scheduled_start for w in e["meta"].waves}
+        for w in e["waves"]:
+            wave = w["wave"]
+            timed = wave.opened_at or planned.get(wave.number)
+            when = (timed or e["package"].valid_from).astimezone(zone)
+            groups.setdefault(when.date(), []).append(
+                {"exam": e, "wave": w, "time": when.strftime("%H:%M") if timed else None}
+            )
+    days = []
+    for day in sorted(groups):
+        items = sorted(
+            groups[day],
+            key=lambda i: (
+                i["time"] is None,  # timed waves first, by time; then the rest in wave order
+                i["time"] or "",
+                i["exam"]["package"].exam_id,
+                i["wave"]["wave"].number,
+            ),
+        )
+        days.append(
+            {
+                "label": f"{names[day]} · {day:%a %d %b}" if day in names else f"{day:%a %d %b %Y}",
+                "today": day == today,
+                "past": day < today
+                and all(i["wave"]["wave"].state.value in FINISHED for i in items),
+                "entries": items,
+            }
+        )
+    return days
 
 
 def select_wave(exams: list[dict[str, Any]], wanted: str | None) -> tuple[Any, Any] | None:
@@ -201,7 +247,7 @@ def select_wave(exams: list[dict[str, Any]], wanted: str | None) -> tuple[Any, A
         for e, w in pairs:
             if f"{e['package'].package_id}:{w['wave'].number}" == wanted:
                 return e, w
-    for states in (RUNNING, WAITING):
+    for states in (("open",), ("closing",), WAITING):  # rolling: the open wave first
         for e, w in pairs:
             if w["wave"].state.value in states:
                 return e, w
@@ -218,8 +264,15 @@ async def dashboard(
 ) -> Response:
     ctx = await _context(request, runtime)
     selected = select_wave(ctx["exams"], w)
+    days = wave_days(ctx["exams"], runtime.settings.zone, runtime.clock.now())
+    for day in days:
+        day["selected"] = selected is not None and any(
+            i["wave"] is selected[1] for i in day["entries"]
+        )
     return templates.TemplateResponse(
-        request, "dashboard.html", {**ctx, "done": done, "error": error, "selected": selected}
+        request,
+        "dashboard.html",
+        {**ctx, "done": done, "error": error, "selected": selected, "days": days},
     )
 
 
@@ -340,6 +393,14 @@ def create_admin_app(runtime: Runtime) -> FastAPI:
     app.add_middleware(SecurityHeaders)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.include_router(router)
+    zone = runtime.settings.zone
+
+    def local(value: datetime | None, fmt: str = "%Y-%m-%d %H:%M") -> str:
+        """Times are kept in UTC; the proctor reads them in the lab's own zone."""
+        return value.astimezone(zone).strftime(fmt) if value is not None else ""
+
+    templates.env.filters["local"] = local
+    templates.env.globals["timezone_name"] = runtime.settings.TIMEZONE
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, str]:

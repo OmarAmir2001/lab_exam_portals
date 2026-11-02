@@ -13,7 +13,8 @@ MESSAGES: dict[Signal, str] = {
     Signal.WAVE_CODE_WRONG: "That code does not open this wave. Check it and type it again.",
     Signal.WAVE_STATE: "That action does not fit the wave's current state.",
     Signal.OUTSIDE_WINDOW: "This exam cannot be opened at this time (outside its date window).",
-    Signal.ANOTHER_WAVE_RUNNING: "Another wave is still running. Close and seal it first.",
+    Signal.ANOTHER_WAVE_RUNNING: "Another wave is still open. Close it first (no more starts): "
+    "its students keep writing and their PCs free up for this wave as they finish.",
     Signal.STUDENTS_STILL_WRITING: "Some students are still writing. Wait until their time is up.",
     Signal.ALREADY_ON_ROSTER: "This student is already on the roster.",
     Signal.ALREADY_FINISHED: "This student has already finished.",

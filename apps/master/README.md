@@ -43,11 +43,24 @@ key isn't a distributor key, or SQLite is older than 3.37.
    PC within `SIGN_IN_LOCK_MINUTES`; the lock ends on its own. A student without a password, or
    locked out, is **checked in** by the proctor instead: type or scan the student ID (a free seat,
    or the one you type). Checking in the same student again changes nothing.
+   **The master never shows or downloads students' passwords:** it holds only their hashes
+   (from the package). A student who forgot theirs is checked in by the proctor; only the
+   coordinator can download passwords, on the distributor.
 4. Students press Start. Each gets their own paper; their own 15 minutes count from Start, capped
    by the wave's cutoff (opening time + duration + `LATE_START_MINUTES`, unless the package sets it).
 5. **Close the wave** when everyone has started (no more starts). Students already writing finish their own time.
 6. **Seal results** once nobody is still writing. The sealed file waits in the outbox until the
    distributor returns a signed receipt; the screen shows what is waiting.
+7. **Rolling waves:** once a wave is **closed** (no new starts), open the next one; its
+   students sign in on PCs as they free up. Each PC shows "submitted" or "time is up" for
+   `SEAT_RELEASE_SECONDS` (60) after its student finishes, clears that student's local copies
+   and returns to the sign-in screen. A PC still used by the earlier wave shows "In use · W1" on
+   the next wave's seat grid and can't be taken. Seal the earlier wave when its last student
+   finishes (the next one keeps running). Only one wave can be *open* (taking starts) at a time.
+
+The waves list at the top is grouped by day (**Today**, Tomorrow, Yesterday, then dates), each
+wave with its opening or planned time; days whose waves are all finished fold under *Earlier
+days*. Every time on the proctor screen is local (`MASTER_TIMEZONE`, default Africa/Cairo).
 
 A PC fails mid-exam? **Move the student to another seat.** Their remaining time is kept and the
 move is logged. A student missing from the roster? **Add them at the desk** (logged and reported).

@@ -84,3 +84,72 @@ async def test_open_wave_and_check_in_from_the_dashboard(env) -> None:
     assert (await client.get(f"/live/{package_id}/9")).status_code == 303
     page = await client.get("/?error=not_on_roster")
     assert "Not on the roster" in page.text
+
+
+def _fake_exam(exam_id: str, valid_from, waves: list[tuple[int, str, object]], planned=None):
+    from types import SimpleNamespace as N
+
+    return {
+        "package": N(package_id=f"p-{exam_id}", exam_id=exam_id, valid_from=valid_from),
+        "meta": N(waves=[N(number=n, scheduled_start=(planned or {}).get(n)) for n, _, _ in waves]),
+        "waves": [
+            {"wave": N(number=n, state=N(value=state), opened_at=opened)}
+            for n, state, opened in waves
+        ],
+    }
+
+
+def test_waves_are_grouped_by_local_day_and_finished_past_days_fold() -> None:
+    from datetime import UTC, datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from master.web.admin_app import wave_days
+
+    cairo = ZoneInfo("Africa/Cairo")
+    now = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)  # Tue 3 Nov, 10:00 in Cairo
+    day = timedelta(days=1)
+    exams = [
+        _fake_exam("old", now - 2 * day, [(1, "acknowledged", now - 2 * day)]),
+        _fake_exam("late", now - day, [(1, "sealed", now - day), (2, "closing", now - day)]),
+        _fake_exam(
+            "today",
+            now - timedelta(hours=9),
+            [(1, "open", now), (2, "scheduled", None)],
+            planned={2: now + timedelta(hours=1)},
+        ),
+        _fake_exam("next", now + day, [(1, "scheduled", None)]),
+    ]
+    days = wave_days(exams, cairo, now)
+    labels = [d["label"] for d in days]
+    assert labels == [
+        "Sun 01 Nov 2026",
+        "Yesterday · Mon 02 Nov",
+        "Today · Tue 03 Nov",
+        "Tomorrow · Wed 04 Nov",
+    ]
+    assert [d["past"] for d in days] == [
+        True,
+        False,
+        False,
+        False,
+    ]  # yesterday still has a wave closing
+    today = days[2]
+    assert today["today"] and [
+        (i["exam"]["package"].exam_id, i["time"]) for i in today["entries"]
+    ] == [
+        ("today", "10:00"),
+        ("today", "11:00"),
+    ]
+    assert days[3]["entries"][0]["time"] is None  # no planned time: only its day is known
+
+
+async def test_the_proctor_screen_says_which_day_it_is_in_local_time(env) -> None:
+    await PackageImporter(env.runtime).import_package(make_package().data)
+    _, _, page = await _admin(env)
+    # T0 is Sun 1 Nov 2026, 09:00 UTC = 11:00 in Cairo
+    assert "Today · Sun 01 Nov" in page.text
+    assert page.text.index("cs101-mid</span> · W1") < page.text.index("cs101-mid</span> · W2")
+    assert "11:00:00" in page.text and "UTC" not in page.text
+    env.clock.advance(3 * 24 * 3600)
+    _, _, later = await _admin(env)
+    assert "No waves today" in later.text and "Sun 01 Nov 2026" in later.text

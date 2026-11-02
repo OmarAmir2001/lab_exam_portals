@@ -22,6 +22,7 @@ from distributor.controllers.retention import (
     MIN_RETENTION_DAYS,
     RetentionController,
 )
+from distributor.controllers.roster_template import build_roster_template
 from distributor.enums import UserRole
 from distributor.keys import KeyFileError, load_distributor_keys
 from distributor.security import Passwords
@@ -54,6 +55,8 @@ DONE = {
     "lab_enrolled": "Lab enrolled: its master can now sync.",
     "lab_already": "These keys were already enrolled for this lab.",
     "lab_revoked": "Enrollment revoked. Also revoke the lab's TLS certificate with exam-tools.",
+    "plan_checked": "Plan checked. Nothing is created until you press Create and build.",
+    "plan_applied": "Done. Review each exam, then publish it from its page.",
     "lab_deleted": "Lab removed. It had no exams, so nothing else changed.",
     "lab_retired": "Lab removed. Past exams and results keep it; its master can no longer sync.",
     "lab_restored": "Lab restored. Enroll its master again before using it in an exam.",
@@ -521,6 +524,15 @@ async def exam_detail(
     c: AdminController = Depends(controller),
 ) -> Response:
     return await _page(request, "admin/exam.html", signed_in, "exams", _exam_ctx(c, exam_id))
+
+
+@router.get("/roster-template.xlsx")
+async def roster_template(signed_in: SignedIn = Depends(admin)) -> Response:
+    return Response(
+        build_roster_template(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="roster-template.xlsx"'},
+    )
 
 
 @router.post("/exams/{exam_id}/roster")

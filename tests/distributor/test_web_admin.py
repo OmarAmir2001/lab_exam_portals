@@ -329,6 +329,8 @@ async def test_exam_flow_through_the_console(db, settings, tmp_path: Path) -> No
     passwords = await admin.client.post(
         "/admin/exams/cs101-mid/passwords", data={"csrf_token": admin.csrf}
     )
+    template = await admin.client.get("/admin/roster-template.xlsx")
+    assert template.status_code == 200 and "Download the roster template" in detail.text
     assert passwords.headers["content-type"].startswith("text/csv")
     assert passwords.headers["cache-control"] == "no-store"
     lines = passwords.content.decode("utf-8-sig").splitlines()

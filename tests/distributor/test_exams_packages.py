@@ -398,3 +398,29 @@ async def test_removing_a_lab_deletes_it_or_keeps_it_for_history(db, settings) -
         await LabController(session).restore("lab-b", "t")  # safe to repeat
     async with db.sessionmaker() as session:
         assert (await LabRepo(session).get("lab-b")).removed_at is None
+
+
+def test_a_new_roster_template_comes_filled_with_ten_examples_that_are_refused_as_they_are() -> (
+    None
+):
+    from distributor.controllers.roster_template import ROSTER_EXAMPLES, build_roster_template
+    from openpyxl import load_workbook
+
+    template = build_roster_template()
+    wb = load_workbook(io.BytesIO(template))
+    roster = wb["Roster"]
+    assert wb.sheetnames[0] == "Roster"  # the importer reads the first sheet only
+    assert roster["A4"].value == "0099003"  # leading zeros kept
+    assert roster["A2"].comment.text.startswith("EXAMPLE:")
+    with pytest.raises(ExamError) as caught:
+        parse_roster(template, ImportLimits())
+    assert len(caught.value.problems) == 10 and "template's example" in caught.value.problems[0]
+
+    for number, (row, _) in enumerate(ROSTER_EXAMPLES, start=2):  # the coordinator's students
+        roster.cell(row=number, column=2, value="Real " + row["name"])
+    out = io.BytesIO()
+    wb.save(out)
+    parsed = parse_roster(out.getvalue(), ImportLimits())
+    assert len(parsed) == 10 and parsed[2].student_id == "0099003"
+    assert {r.wave for r in parsed} == {1, 2, 3}
+    assert [r.password for r in parsed if r.password] == ["Sun-Flower 7", "k4rim-2026"]

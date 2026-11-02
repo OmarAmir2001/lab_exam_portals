@@ -397,6 +397,24 @@ class SystemSetting(Base):
     updated_by: Mapped[str] = mapped_column(String(64))
 
 
+class ExamPlan(Base):
+    """An exam engine plan as uploaded (one row per exam) with its latest check and the result of
+    applying it. Holds exam definitions and counts, never students' names or passwords."""
+
+    __tablename__ = "exam_plans"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    filename: Mapped[str] = mapped_column(String(200))
+    sha256: Mapped[str] = mapped_column(String(64))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    uploaded_by: Mapped[str] = mapped_column(String(64))
+    uploaded_at: Mapped[datetime] = _created()
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    check_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    apply_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    __table_args__ = (Index("ix_exam_plans_uploaded_at", "uploaded_at"),)
+
+
 class AuditEntry(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

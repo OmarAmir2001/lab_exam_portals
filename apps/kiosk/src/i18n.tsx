@@ -47,9 +47,11 @@ const en = {
   examFacts: "{subject} · {minutes} minutes",
   rules: "Answers save as you go. You can change any answer until you finish or the time runs out.",
   submittedTitle: "Your answers are submitted",
-  submittedBody: "You can leave your seat quietly. Thank you.",
+  submittedBody:
+    "You can leave your seat quietly. Thank you. This PC returns to the sign-in screen in a minute.",
   lockedTitle: "Time is up",
-  lockedBody: "The exam closed at the deadline. Every answer saved before then is kept.",
+  lockedBody:
+    "The exam closed at the deadline. Every answer saved before then is kept. This PC returns to the sign-in screen in a minute.",
   retryNow: "Try again now",
 
   // header / HUD
@@ -187,9 +189,11 @@ const ar: Record<StringKey, string> = {
   examFacts: "{subject} · {minutes} دقيقة",
   rules: "تُحفظ إجاباتك أولًا بأول. يمكنك تغيير أي إجابة حتى تُنهي أو ينتهي الوقت.",
   submittedTitle: "تم تسليم إجاباتك",
-  submittedBody: "يمكنك مغادرة مقعدك بهدوء. شكرًا لك.",
+  submittedBody:
+    "يمكنك مغادرة مقعدك بهدوء. شكرًا لك. يعود هذا الجهاز إلى شاشة تسجيل الدخول خلال دقيقة.",
   lockedTitle: "انتهى الوقت",
-  lockedBody: "أُغلق الامتحان عند الموعد النهائي. كل إجابة حُفظت قبل ذلك محفوظة.",
+  lockedBody:
+    "أُغلق الامتحان عند الموعد النهائي. كل إجابة حُفظت قبل ذلك محفوظة. يعود هذا الجهاز إلى شاشة تسجيل الدخول خلال دقيقة.",
   retryNow: "حاول الآن",
 
   studentId: "الرقم: {id}",

@@ -21,6 +21,7 @@ from exam_core.limits import ImportLimits
 from exam_core.questions.base import DraftBase
 from exam_core.questions.registry import REGISTRY, QuestionTypeSpec
 from exam_core.report import Issue
+from exam_core.spreadsheet.examples import EXAMPLE_PREFIX, is_example_row
 from exam_core.spreadsheet.rows import FieldProblem, RowReader
 from exam_core.spreadsheet.spec import COL_ID, COL_IMAGE, SheetSpec
 from exam_core.spreadsheet.template import (
@@ -118,8 +119,8 @@ def parse_question_file(
         seen_ids: dict[str, str] = {}
         used_images: set[str] = set()
         for ws in wb.worksheets:
-            if ws.title in (INSTRUCTIONS_SHEET, META_SHEET):
-                continue
+            if ws.title in (INSTRUCTIONS_SHEET, META_SHEET) or ws.title.startswith(EXAMPLE_PREFIX):
+                continue  # help, metadata and the filled examples are never questions
             spec = specs_by_title.get(ws.title)
             if spec is None:
                 result.issues.append(
@@ -231,6 +232,19 @@ def _parse_sheet(
                 )
             )
             return
+
+        if is_example_row(spec.type, values):
+            result.issues.append(
+                Issue(
+                    severity=IssueSeverity.ERROR,
+                    code=IssueCode.EXAMPLE_ROW,
+                    sheet=sheet.title,
+                    row=row_number,
+                    message="this is the template's example: write your own question over it, "
+                    "or delete the row",
+                )
+            )
+            continue
 
         reader = RowReader(values, limits, allowed_chapters)
         draft = parse_draft_safely(spec, reader)

@@ -219,13 +219,13 @@ class SessionRepo(_Repo):
         )
         return await self.session.scalar(stmt.limit(1))
 
-    async def active_seats(self, package_id: str, wave: int) -> set[int]:
-        stmt = select(t.ExamSession.seat).where(
-            t.ExamSession.package_id == package_id,
-            t.ExamSession.wave == wave,
-            t.ExamSession.state.in_([s.value for s in ACTIVE_SESSION_STATES]),
+    async def busy_seats(self) -> dict[int, t.ExamSession]:
+        """Seats with a student checked in or writing, in any exam and wave (rolling waves: the
+        next wave fills PCs while the previous one's last students are still writing)."""
+        stmt = select(t.ExamSession).where(
+            t.ExamSession.state.in_([s.value for s in ACTIVE_SESSION_STATES])
         )
-        return set((await self.session.scalars(stmt)).all())
+        return {row.seat: row for row in (await self.session.scalars(stmt)).all()}
 
     async def for_wave(self, package_id: str, wave: int) -> list[t.ExamSession]:
         stmt = (

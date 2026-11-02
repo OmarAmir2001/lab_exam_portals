@@ -1,0 +1,49 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, csrf, alert with context %}
+{% from "admin/_engine.html" import source_note with context %}
+{% block title %}Exam engine · Admin{% endblock %}
+{% block heading %}Exam engine{% endblock %}
+{% block content %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card flex flex-col gap-md lg:col-span-8" aria-labelledby="up-h">
+    <div class="flex flex-col gap-xs">
+      <h2 id="up-h" class="section-title flex items-center gap-xs">{{ icon("upload_file", cls="text-primary-container") }}Create exams from a plan</h2>
+      <p class="text-body-sm text-on-surface-variant">One row per exam. The engine fetches each course's students from the roster source, splits them over the labs by working PCs in as few waves as possible, sets the wave times, makes exam passwords and builds the packages. It does not publish: you review each exam and publish it from its page.</p>
+    </div>
+    <ol class="flex list-decimal flex-col gap-xs ps-lg text-body-sm">
+      <li>Download the plan template and fill the <span class="font-mono">Exams</span> sheet (help on every header, English and Arabic instructions).</li>
+      <li>Upload it. You see a check of every row first: nothing is created yet.</li>
+      <li>Press <strong>Create and build</strong>. Exams that already exist are skipped, so it is safe to run again.</li>
+      <li>Download the schedule (who sits where and when) and the student passwords from each exam's page.</li>
+    </ol>
+    <div><a class="btn btn-secondary" href="/admin/engine/template.xlsx">{{ icon("download") }}Download the plan template</a></div>
+    <form method="post" action="/admin/engine" enctype="multipart/form-data" class="flex flex-col gap-sm border-t border-border pt-md">{{ csrf() }}
+      <div class="field"><label class="label" for="plan">Plan file (.xlsx)</label><input class="input max-w-form" id="plan" name="plan" type="file" accept=".xlsx" required></div>
+      <div><button class="btn btn-primary" type="submit" data-busy-label="Checking the plan and fetching rosters…">{{ icon("rule") }}Upload and check</button></div>
+    </form>
+    {% if plan_problems %}
+    <div class="alert alert-danger flex-col items-start" role="alert"><span class="font-semibold">Problems in the plan ({{ plan_problems|length }})</span>
+      <ul class="list-disc ps-lg text-body-sm">{% for p in plan_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+    {% endif %}
+  </section>
+  <aside class="flex flex-col gap-md lg:col-span-4">
+    <section class="card flex flex-col gap-sm" aria-labelledby="src-h">
+      <h2 id="src-h" class="section-title">Roster source</h2>
+      {{ source_note(source) }}
+    </section>
+  </aside>
+  <section class="card min-w-0 lg:col-span-12" aria-labelledby="plans-h">
+    <h2 id="plans-h" class="section-title mb-sm">Recent plans</h2>
+    {% if plans %}
+    <div class="overflow-x-auto"><table class="table">
+      <thead><tr><th scope="col">File</th><th scope="col">Uploaded</th><th scope="col">By</th><th scope="col">Last check</th><th scope="col">Created</th></tr></thead>
+      <tbody>{% for p in plans %}{% set c = p.check_report or {} %}{% set a = p.apply_report %}
+        <tr><td><a class="text-secondary hover:underline" href="/admin/engine/{{ p.id }}" dir="auto">{{ p.filename }}</a></td>
+          <td class="font-mono">{{ p.uploaded_at|local }}</td><td class="font-mono">{{ p.uploaded_by }}</td>
+          <td>{% if c %}<span class="tnum">{{ c.ready }} ready · {{ c.exists }} existing · {{ c.problems }} with problems</span>{% else %}Not checked{% endif %}</td>
+          <td>{% if a %}<span class="tnum">{{ a.created }} built{% if a.failed %} · {{ a.failed }} failed{% endif %}</span> <span class="text-body-sm text-on-surface-variant">({{ p.applied_at|local }})</span>{% else %}Not yet{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}<p class="text-body-md text-on-surface-variant">No plans yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

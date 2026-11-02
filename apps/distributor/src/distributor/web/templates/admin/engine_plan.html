@@ -1,0 +1,74 @@
+{% extends "admin/_layout.html" %}
+{% from "_ui.html" import icon, csrf, alert with context %}
+{% from "admin/_engine.html" import source_note with context %}
+{% block title %}Plan · Exam engine · Admin{% endblock %}
+{% block heading %}Exam plan{% endblock %}
+{% block content %}
+{% set c = plan.check_report or {"rows": [], "ready": 0, "exists": 0, "problems": 0} %}
+{% set a = plan.apply_report %}
+<div class="grid gap-lg lg:grid-cols-12">
+  <section class="card flex flex-col gap-md lg:col-span-8" aria-labelledby="plan-h">
+    <div class="flex flex-wrap items-start justify-between gap-sm">
+      <div class="flex flex-col gap-xs">
+        <h2 id="plan-h" class="section-title" dir="auto">{{ plan.filename }}</h2>
+        <p class="text-body-sm text-on-surface-variant">Uploaded {{ plan.uploaded_at|local }} by <span class="font-mono">{{ plan.uploaded_by }}</span>{% if plan.checked_at %} · checked {{ plan.checked_at|local }}{% endif %} ({{ timezone_name }}).</p>
+      </div>
+      <a class="text-body-sm text-secondary hover:underline" href="/admin/engine">{{ icon("arrow_back", cls="icon-directional") }}All plans</a>
+    </div>
+    <dl class="grid grid-cols-3 gap-sm rounded-sm bg-surface-low p-sm text-body-sm">
+      <div><dt class="eyebrow">Ready</dt><dd class="font-headline text-headline-sm tnum text-ok">{{ c.ready }}</dd></div>
+      <div><dt class="eyebrow">Already exist (skipped)</dt><dd class="font-headline text-headline-sm tnum">{{ c.exists }}</dd></div>
+      <div><dt class="eyebrow">With problems</dt><dd class="font-headline text-headline-sm tnum {{ 'text-danger' if c.problems else '' }}">{{ c.problems }}</dd></div>
+    </dl>
+    {% if c.problems %}{{ alert("danger", "Fix the rows with problems (in the console or the plan) and check again; nothing is created while any row has a problem.") }}{% endif %}
+    <div class="flex flex-wrap gap-sm">
+      <form method="post" action="/admin/engine/{{ plan.id }}/check">{{ csrf() }}<button class="btn btn-secondary" type="submit" data-busy-label="Checking… (fetching rosters)">{{ icon("rule") }}Check again</button></form>
+      {% if c.ready and not c.problems %}
+      <form method="post" action="/admin/engine/{{ plan.id }}/apply">{{ csrf() }}<button class="btn btn-primary" type="submit" data-busy-label="Creating and building… (a few seconds per exam)">{{ icon("lab_profile") }}Create and build {{ c.ready }} exam{{ "s" if c.ready != 1 }}</button></form>
+      {% endif %}
+      {% if c.exists or a %}<a class="btn btn-secondary" href="/admin/engine/{{ plan.id }}/schedule.xlsx">{{ icon("download") }}Download the schedule (.xlsx)</a>{% endif %}
+    </div>
+  </section>
+  <aside class="flex flex-col gap-md lg:col-span-4">
+    <section class="card flex flex-col gap-sm" aria-labelledby="src-h">
+      <h2 id="src-h" class="section-title">Roster source</h2>
+      {{ source_note(source) }}
+      {% if c.source and c.source != source.kind %}<p class="help">The last check used: {{ c.source }}. Check again.</p>{% endif %}
+    </section>
+  </aside>
+
+  <section class="card min-w-0 lg:col-span-12" aria-labelledby="rows-h">
+    <h2 id="rows-h" class="section-title mb-sm">Exams in the plan</h2>
+    <div class="overflow-x-auto"><table class="table">
+      <thead><tr><th scope="col">Row</th><th scope="col">Exam</th><th scope="col">Date</th><th scope="col" class="num">Students</th><th scope="col">Labs (students · waves)</th><th scope="col">Wave starts</th><th scope="col">Check</th></tr></thead>
+      <tbody>{% for r in c.rows %}
+        <tr><td class="num">{{ r.row }}</td>
+          <td><span class="font-mono">{{ r.exam_id }}</span><br><span dir="auto">{{ r.title }}</span> <span class="text-body-sm text-on-surface-variant">({{ r.subject }})</span></td>
+          <td class="font-mono">{{ r.day }}</td>
+          <td class="num">{{ r.students or "" }}</td>
+          <td>{% for l in r.labs %}<span class="block font-mono">{{ l.lab_id }}: {{ l.students }} · {{ l.waves }}</span>{% endfor %}</td>
+          <td class="font-mono">{% for s in r.starts %}<span class="block">W{{ loop.index }} {{ s|local("%H:%M") }}</span>{% endfor %}</td>
+          <td>{% if r.status == "ready" %}<span class="badge badge-ok">{{ icon("check_circle") }}Ready</span>
+            {% elif r.status == "exists" %}<span class="badge badge-neutral">{{ icon("history") }}Exists: skipped</span> <a class="text-body-sm text-secondary hover:underline" href="/admin/exams/{{ r.exam_id }}">Open</a>
+            {% else %}<span class="badge badge-danger">{{ icon("error") }}Problem</span>{% endif %}
+            {% if r.problems %}<ul class="mt-xs list-disc ps-lg text-body-sm text-danger">{% for p in r.problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+            {% if r.warnings %}<ul class="mt-xs list-disc ps-lg text-body-sm text-warn">{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="7" class="text-on-surface-variant">Not checked yet.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  {% if a %}
+  <section class="card min-w-0 lg:col-span-12" aria-labelledby="done-h">
+    <h2 id="done-h" class="section-title mb-sm">Last run · {{ plan.applied_at|local }}</h2>
+    <ul class="flex flex-col gap-xs">{% for o in a.exams %}
+      <li class="panel-low flex flex-wrap items-center justify-between gap-sm">
+        <span class="flex flex-col gap-xs"><a class="font-mono text-secondary hover:underline" href="/admin/exams/{{ o.exam_id }}">{{ o.exam_id }}</a>
+          {% if o.outcome == "built" %}<span class="text-body-sm">{{ o.packages }} package{{ "s" if o.packages != 1 }} built. Review it, then publish from its page.</span>
+            {% if o.warnings %}<ul class="list-disc ps-lg text-body-sm text-warn">{% for w in o.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+          {% elif o.outcome == "failed" %}<span class="text-body-sm text-danger">Failed while {{ {"create": "creating it", "roster": "setting its rosters", "build": "building its packages"}[o.stage] }}: {{ o.problems|join("; ") }}{% if o.left_as_draft %}. It was left as a draft: open it to fix and build.{% endif %}</span>
+          {% else %}<span class="text-body-sm text-on-surface-variant">Skipped: it already existed.</span>{% endif %}</span>
+        {% if o.outcome == "built" %}<span class="badge badge-info">{{ icon("lab_profile") }}Built</span>{% elif o.outcome == "failed" %}<span class="badge badge-danger">{{ icon("error") }}Failed</span>{% else %}<span class="badge badge-neutral">Skipped</span>{% endif %}
+      </li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

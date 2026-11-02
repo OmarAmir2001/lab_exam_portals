@@ -47,7 +47,8 @@ def parse(data: bytes, images: bytes | None = None, limits: ImportLimits = LIMIT
 
 
 def blank(types=ALL_TYPES) -> bytes:
-    return build_template(SUBJECT, types, CHAPTERS)
+    """A template without its example rows, so tests fill rows 2+ from scratch."""
+    return build_template(SUBJECT, types, CHAPTERS, examples=False)
 
 
 GOOD_MCQ = {
@@ -89,7 +90,12 @@ def issue_at(result, sheet: str, row: int, column: str | None = None):
 
 def test_template_has_only_chosen_types_instructions_and_hidden_meta() -> None:
     wb = load_workbook(io.BytesIO(blank([QuestionType.MCQ, QuestionType.WORD_BANK])))
-    assert wb.sheetnames == [INSTRUCTIONS_SHEET, "MCQ", "Word bank", META_SHEET]
+    assert wb.sheetnames == [
+        INSTRUCTIONS_SHEET,
+        "MCQ",
+        "Word bank",
+        META_SHEET,
+    ]
     assert wb[META_SHEET].sheet_state == "hidden"
     mcq_sheet = wb["MCQ"]
     headers = [c.value for c in mcq_sheet[1]]
@@ -326,3 +332,49 @@ def test_renamed_header_unknown_sheet_and_row_limit() -> None:
     assert ("Notes", IssueCode.UNKNOWN_SHEET) in codes
     assert ("True-False", IssueCode.TOO_MANY_ROWS) in codes
     assert len(result.accepted) == 2
+
+
+def test_a_blank_template_comes_with_ten_explained_examples_in_each_sheet() -> None:
+    from exam_core.spreadsheet.examples import EXAMPLES
+
+    template = build_template(SUBJECT, ALL_TYPES, CHAPTERS)
+    wb = load_workbook(io.BytesIO(template))
+    assert not [n for n in wb.sheetnames if n.startswith("Example")]  # in the real sheets
+    for qtype in ALL_TYPES:
+        ws = wb[REGISTRY[qtype].sheet.title]
+        rows = [r for r in ws.iter_rows(min_row=2, values_only=True) if any(r)]
+        assert len(rows) == 10 == len(EXAMPLES[qtype])
+        assert all(
+            ws.cell(row=n, column=1).comment.text.startswith("EXAMPLE:") for n in range(2, 12)
+        )
+
+
+def test_unchanged_examples_are_refused_and_changed_ones_import() -> None:
+    from exam_core.spreadsheet.examples import EXAMPLE_IMAGE, EXAMPLES, TEXT_COLUMN
+
+    images = make_zip({EXAMPLE_IMAGE: image_bytes("PNG")})
+    template = build_template(SUBJECT, ALL_TYPES, CHAPTERS)
+    result = parse(template, images)  # uploaded without touching the examples
+    assert not result.accepted
+    assert _codes(result).count(IssueCode.EXAMPLE_ROW) == 30
+    assert "template's example" in result.errors[0].message
+
+    edited = {  # the doctor writes their own text over each example: every row is valid
+        qtype: [
+            {**row, TEXT_COLUMN[qtype]: "Mine: " + row[TEXT_COLUMN[qtype]]}
+            for row, _ in EXAMPLES[qtype]
+        ]
+        for qtype in ALL_TYPES
+    }
+    result = parse(fill(blank(), edited), images)
+    assert not result.errors, [i.message for i in result.errors]
+    assert len(result.accepted) == 30
+
+
+def test_a_real_question_that_matches_an_example_only_in_part_is_accepted() -> None:
+    from exam_core.spreadsheet.examples import EXAMPLES
+
+    example, _ = EXAMPLES[QuestionType.MCQ][0]  # same question text, the doctor's own options
+    mine = {**example, "option_d": "define"}
+    result = parse(fill(blank([QuestionType.MCQ]), {QuestionType.MCQ: [mine]}))
+    assert not result.errors and len(result.accepted) == 1

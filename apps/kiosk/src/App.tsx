@@ -8,6 +8,7 @@ import { SignInForm } from "./components/SignInForm";
 import { StateScreen } from "./components/StateScreen";
 import { TopBar } from "./components/TopBar";
 import { useLang } from "./i18n";
+import { ANSWERS_PREFIX, removePrefix } from "./state/storage";
 
 export const STATUS_POLL_MS = 3_000;
 
@@ -41,6 +42,11 @@ export function App() {
   }, []);
 
   const writing = status?.state === "started";
+  const idle = status?.state === "idle";
+  useEffect(() => {
+    // The master freed this PC (its student finished): nothing of theirs stays for the next one.
+    if (idle) removePrefix(ANSWERS_PREFIX);
+  }, [idle]);
   useEffect(() => {
     if (writing) return;
     void refresh();

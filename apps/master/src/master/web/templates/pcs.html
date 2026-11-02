@@ -37,7 +37,7 @@
             {% elif pc.status.value == "active" %}<span class="badge badge-ok">{{ icon("check_circle") }}In use</span>
             {% else %}<span class="badge badge-danger">{{ icon("warning") }}Out of service</span>{% endif %}
           </td>
-          <td class="text-body-sm text-on-surface-variant">{% if seen %}{% set mins = ((now - seen).total_seconds() // 60)|int %}{{ "just now" if mins < 1 else (mins ~ " min ago" if mins < 120 else seen.strftime("%Y-%m-%d %H:%M")) }}{% else %}–{% endif %}</td>
+          <td class="text-body-sm text-on-surface-variant">{% if seen %}{% set mins = ((now - seen).total_seconds() // 60)|int %}{{ "just now" if mins < 1 else (mins ~ " min ago" if mins < 120 else seen|local) }}{% else %}–{% endif %}</td>
           <td>
             <div class="flex flex-wrap items-center gap-xs">
             {% if pc.status.value == "pending" %}

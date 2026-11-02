@@ -4,6 +4,7 @@ import ipaddress
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from exam_core.ids import LabId
 from exam_core.wavecode import KdfParams
@@ -68,12 +69,17 @@ class Settings(DatabaseSettings):
     TLS_CERT: Path | None = None  # server cert for both lab-side listeners (from our CA)
     TLS_KEY: Path | None = None
 
+    TIMEZONE: str = "Africa/Cairo"  # how the proctor screen shows times and days
+
     # --- exam rules -----------------------------------------------------------------------
     GRACE_SECONDS: int = Field(5, ge=0, le=60)
     LATE_START_MINUTES: int = Field(10, ge=0, le=240)  # wave cutoff = open + duration + this
     TICK_SECONDS: float = Field(2.0, gt=0, le=30)  # timeout sweep and clock-floor heartbeat
     CLOCK_JUMP_WARN_SECONDS: int = Field(2, ge=1)
     ANSWER_MAX_BYTES: int = Field(16 * 1024, gt=0)
+    # After a student submits (or time is up), their PC shows that for this long, then returns
+    # to the sign-in screen for the next student.
+    SEAT_RELEASE_SECONDS: int = Field(60, ge=0, le=3600)
     # Students sign in with their ID and exam password. Wrong tries in the last LOCK minutes
     # lock that student (and, at the PC limit, that PC) out until they age out; the proctor
     # can still check the student in.
@@ -88,6 +94,16 @@ class Settings(DatabaseSettings):
     BACKUP_KEEP: int = Field(48, ge=1, le=1000)  # newest automatic copies kept
 
     model_config = _ENV
+
+    @field_validator("TIMEZONE")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        ZoneInfo(value)  # raises for an unknown zone: fail at startup
+        return value
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.TIMEZONE)
 
     @property
     def backup_dir(self) -> Path:

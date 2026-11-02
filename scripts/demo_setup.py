@@ -198,6 +198,9 @@ def distributor_env() -> dict[str, str]:
         "DISTRIBUTOR_SYNC_MAX_CLOCK_SKEW_SECONDS": "300",
         "DISTRIBUTOR_SYNC_RATE_LIMIT_PER_MINUTE": "60",
         "DISTRIBUTOR_RESULTS_MAX_BYTES": "20971520",
+        # the exam engine fetches synthetic students until the institute's roster API exists
+        "DISTRIBUTOR_ROSTER_SOURCE": "simulated",
+        "DISTRIBUTOR_ROSTER_SIMULATED_STUDENTS": "6",
     }
 
 

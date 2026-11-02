@@ -84,3 +84,91 @@ async def test_guessing_is_stopped_and_the_proctor_can_still_check_in(env, wave_
     assert (code, body["signal"]) == (429, "too_many_attempts")
     package_id, _ = wave_open
     await ExamService(env.runtime).check_in(package_id, "s2", 3)  # the proctor overrides
+
+
+async def test_the_master_never_shows_or_sends_students_passwords(env, wave_open) -> None:
+    """The master holds only password hashes (from the package) and offers no way to see or
+    download them: not on the proctor screen, not to PCs, not in the results it sends back."""
+    import json
+
+    from exam_core.results import open_results
+    from master.models.repositories import OutboxRepo
+    from master.web.admin_app import create_admin_app
+
+    from tests.master.conftest import DISTRIBUTOR, LAB, PROCTOR
+
+    package_id, _ = wave_open
+    leaks = ("$argon2id", "password_hash", *PASSWORDS.values())
+    await _sign_in(env, 1, "s1", PASSWORDS["s1"])
+
+    admin = client_for(create_admin_app(env.runtime), PROCTOR)
+    for path in ("/", "/pcs", f"/live/{package_id}/1", f"/?w={package_id}:1"):
+        page = await admin.get(path)
+        assert page.status_code == 200, path
+        assert not any(leak in page.text for leak in leaks), path
+        assert "password" not in page.text.lower(), path  # nothing about them at all
+    status = (await _pc(env, 1).get("/api/portal/status")).text
+    assert not any(leak in status for leak in leaks)
+
+    exam = ExamService(env.runtime)
+    await _pc(env, 1).post("/api/portal/submit")
+    await exam.close_wave(package_id, 1)
+    results_id = await exam.seal_wave(package_id, 1)
+    async with env.runtime.db.reader() as session:
+        sealed = (await OutboxRepo(session).get(results_id)).data
+    _, opened = open_results(
+        sealed, lab_key=LAB.public(), distributor_keys=DISTRIBUTOR, max_bytes=10_000_000
+    )
+    payload = json.dumps(opened.model_dump(mode="json"))
+    assert not any(leak in payload for leak in leaks)
+
+
+async def test_rolling_waves_reuse_each_pc_as_soon_as_its_student_finishes(env, wave_open) -> None:
+    """Close wave 1 (no new starts) and open wave 2 while wave 1's last students still write;
+    each PC takes a wave-2 student a minute after its own student finishes."""
+    from master.signals import SignalError
+    from master.web.admin_app import create_admin_app
+
+    from tests.master.conftest import PROCTOR
+
+    package_id, sealed = wave_open
+    exam = ExamService(env.runtime)
+    await _sign_in(env, 1, "s1", PASSWORDS["s1"])
+    await _pc(env, 1).post("/api/portal/start")
+    await _sign_in(env, 2, "s2", PASSWORDS["s2"])
+    await _pc(env, 2).post("/api/portal/start")  # s2 keeps writing through what follows
+    await _pc(env, 1).post("/api/portal/submit")
+
+    with pytest.raises(SignalError, match="another_wave_running"):  # wave 1 still takes starts
+        await exam.open_wave(package_id, 2, sealed.codes[2])
+    await exam.close_wave(package_id, 1)
+    await exam.open_wave(package_id, 2, sealed.codes[2])  # rolling: allowed now
+
+    assert (await _pc(env, 1).get("/api/portal/status")).json()["state"] == "submitted"
+    env.clock.advance(env.settings.SEAT_RELEASE_SECONDS)
+    assert (await _pc(env, 1).get("/api/portal/status")).json()["state"] == "idle"
+
+    with pytest.raises(SignalError, match="seat_taken"):  # PC 2: s2 of wave 1 is writing
+        await exam.check_in(package_id, "s4", 2)
+    assert (await _sign_in(env, 2, "s4", PASSWORDS["s4"]))[1]["signal"] == "seat_taken"
+    code, body = await _sign_in(env, 1, "s4", PASSWORDS["s4"])  # PC 1 is free again
+    assert (code, body["student_id"], body["wave"]) == (200, "s4", 2)
+
+    page = await client_for(create_admin_app(env.runtime), PROCTOR).get(f"/?w={package_id}:2")
+    assert 'In use · <span class="font-mono">cs101-mid</span> W1' in page.text  # PC 2
+
+    with pytest.raises(SignalError, match="students_still_writing"):
+        await exam.seal_wave(package_id, 1)
+    await _pc(env, 2).post("/api/portal/submit")
+    await exam.seal_wave(package_id, 1)  # while wave 2 runs
+    assert (await _pc(env, 1).get("/api/portal/status")).json()["student_id"] == "s4"
+
+
+async def test_a_pc_whose_student_ran_out_of_time_frees_up_too(env, wave_open) -> None:
+    await _sign_in(env, 2, "s2", PASSWORDS["s2"])
+    await _pc(env, 2).post("/api/portal/start")
+    env.clock.advance(15 * 60 + env.settings.GRACE_SECONDS + 1)  # past the 15-minute deadline
+    await _pc(env, 2).post("/api/portal/submit")  # too late: locked at the deadline
+    assert (await _pc(env, 2).get("/api/portal/status")).json()["state"] == "locked_by_timeout"
+    env.clock.advance(env.settings.SEAT_RELEASE_SECONDS)  # a minute after the deadline
+    assert (await _pc(env, 2).get("/api/portal/status")).json()["state"] == "idle"
